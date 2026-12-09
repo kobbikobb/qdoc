@@ -139,3 +139,27 @@ test("type through the document with Ctrl/Alt+Arrow without leaving INSERT", asy
   await expect(page.getByLabel("Wins")).toHaveValue("Shipped it");
   await expect(page.getByLabel("Lessons")).toHaveValue("Learned");
 });
+
+test("Ctrl/Alt+J K H L navigate in INSERT mode", async ({ page }) => {
+  await page.goto("/");
+  const mode = page.getByTestId("mode");
+  await expect(mode).toHaveText("-- NORMAL --");
+  const kb = page.keyboard;
+
+  await kb.type("o");
+  await kb.type("Run");
+  await kb.press("Control+l");
+  await kb.type("10k");
+  await kb.press("Alt+h");
+  await kb.type("ning");
+  await kb.press("Control+k");
+  await kb.type("Theme");
+  await kb.press("Alt+j");
+  await kb.press("Control+j");
+  await expect(mode).toHaveText("-- INSERT --");
+  await kb.press("Escape");
+
+  await expect(page.getByLabel("Theme", { exact: true })).toHaveValue("Theme");
+  await expect(page.getByLabel("Goal 1 title")).toHaveValue("Running");
+  await expect(page.getByLabel("Goal 1 target")).toHaveValue("10k");
+});

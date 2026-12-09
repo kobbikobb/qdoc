@@ -19,8 +19,8 @@ export const HELP: HelpGroup[] = [
     keys: [
       ["i  a  Enter  cc", "edit the text field (INSERT)"],
       ["Esc  Ctrl-[", "leave INSERT / cancel"],
-      ["Ctrl/Alt + ↓ ↑", "INSERT: save, jump to next / previous row"],
-      ["Ctrl/Alt + → ←", "INSERT: next / previous field in the row"],
+      ["Ctrl/Alt + ↓ ↑  or  J K", "INSERT: save, jump to next / previous row"],
+      ["Ctrl/Alt + → ←  or  L H", "INSERT: next / previous field in the row"],
       ["o / O", "new goal or habit below / above"],
       ["dd", "delete goal or habit"],
       ["u / Ctrl-r", "undo / redo"],

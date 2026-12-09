@@ -108,9 +108,10 @@ describe("editing", () => {
       expect(esc(s).mode).toBe("normal");
       expect(press(s, ["ctrl-["]).state.mode).toBe("normal");
     }
-    const s = run(seeded(), "jll");
-    expect(run(s, "i").mode).toBe("normal");
-    expect(run(s, "i").message).toMatch(/text/);
+    const week = run(seeded(), "4jlll");
+    expect(run(week, "i").mode).toBe("normal");
+    expect(run(week, "i").message).toMatch(/text/);
+    expect(run(seeded(), "ji")).toMatchObject({ mode: "insert", cursor: { row: 1, cell: 1 } });
   });
 
   test("INSERT ignores everything but Esc and does not claim keys", () => {
@@ -124,7 +125,7 @@ describe("editing", () => {
   test("o and O add goals and habits and enter INSERT on the title", () => {
     let s = run(seeded(), "jo");
     expect(quarterOf(s).goals.map((g) => g.id)).toEqual(["g0", expect.any(String), "g1", "g2"]);
-    expect(s).toMatchObject({ mode: "insert", cursor: { row: 2, cell: 0 } });
+    expect(s).toMatchObject({ mode: "insert", cursor: { row: 2, cell: 1 } });
     s = run(esc(s), "O");
     expect(quarterOf(s).goals).toHaveLength(5);
     expect(s.cursor.row).toBe(2);
@@ -175,11 +176,11 @@ describe("INSERT navigation (Ctrl/Alt+Arrow)", () => {
 
   test("Down/Up move between rows and stay in INSERT on the first field", () => {
     let s = nav(run(seeded(), "i"), "ctrl-ArrowDown");
-    expect(s).toMatchObject({ mode: "insert", cursor: { row: 1, cell: 0 } });
+    expect(s).toMatchObject({ mode: "insert", cursor: { row: 1, cell: 1 } });
     s = nav(s, "alt-ArrowDown", "alt-ArrowDown", "alt-ArrowDown");
     expect(s.cursor).toEqual({ row: 4, cell: 0 });
     s = nav(s, "ctrl-ArrowUp");
-    expect(s.cursor).toEqual({ row: 3, cell: 0 });
+    expect(s.cursor).toEqual({ row: 3, cell: 1 });
     const last = nav(run(seeded(), "Gi"), "ctrl-ArrowDown");
     expect(last.cursor.row).toBe(7);
   });
@@ -187,9 +188,10 @@ describe("INSERT navigation (Ctrl/Alt+Arrow)", () => {
   test("Left/Right move between editable fields only", () => {
     let s = run(seeded(), "ji");
     s = nav(s, "ctrl-ArrowRight");
-    expect(s.cursor).toEqual({ row: 1, cell: 1 });
-    expect(nav(s, "ctrl-ArrowRight").cursor.cell).toBe(1); // status button is not editable
-    expect(nav(s, "alt-ArrowLeft").cursor.cell).toBe(0);
+    expect(s.cursor).toEqual({ row: 1, cell: 2 });
+    expect(nav(s, "ctrl-ArrowRight").cursor.cell).toBe(2);
+    expect(nav(s, "alt-ArrowLeft").cursor.cell).toBe(1);
+    expect(nav(nav(s, "alt-ArrowLeft"), "alt-ArrowLeft").cursor.cell).toBe(1); // status is not editable
     s = run(seeded(), "4ji");
     expect(nav(s, "alt-ArrowRight")).toMatchObject({ mode: "insert", cursor: { cell: 1 } });
   });
@@ -228,7 +230,7 @@ describe("actions", () => {
     expect(goal(s, 0).status).toBe("done");
     expect(goal(run(s, "x"), 0).status).toBe("not-started");
     expect(goal(run(s, "2x"), 0).status).toBe("in-progress");
-    s = press(run(s, "ll"), ["Enter"]).state;
+    s = press(run(s, "hh"), ["Enter"]).state;
     expect(goal(s, 0).status).toBe("not-started");
   });
 
@@ -364,6 +366,14 @@ describe("eventToKey", () => {
     expect(eventToKey({ key: "ArrowLeft", altKey: true, shiftKey: true })).toBeNull();
     expect(eventToKey({ key: "ArrowLeft", ctrlKey: true, altKey: true })).toBeNull();
     expect(eventToKey({ key: "ArrowLeft", metaKey: true })).toBeNull();
+    expect(eventToKey({ key: "j", ctrlKey: true })).toBe("ctrl-ArrowDown");
+    expect(eventToKey({ key: "k", ctrlKey: true })).toBe("ctrl-ArrowUp");
+    expect(eventToKey({ key: "h", ctrlKey: true })).toBe("ctrl-ArrowLeft");
+    expect(eventToKey({ key: "l", ctrlKey: true })).toBe("ctrl-ArrowRight");
+    expect(eventToKey({ key: "∆", code: "KeyJ", altKey: true })).toBe("alt-ArrowDown");
+    expect(eventToKey({ key: "l", code: "KeyL", altKey: true })).toBe("alt-ArrowRight");
+    expect(eventToKey({ key: "J", ctrlKey: true, shiftKey: true })).toBeNull();
+    expect(eventToKey({ key: "j", ctrlKey: true, altKey: true })).toBeNull();
     expect(eventToKey({ key: "Tab" })).toBeNull();
     expect(eventToKey({ key: "Shift" })).toBeNull();
   });
