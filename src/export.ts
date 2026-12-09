@@ -1,7 +1,7 @@
 import { formatQuarterKey, WEEKS } from "./quarter";
 import type { Quarter, QuarterKey } from "./quarter";
 
-const cell = (s: string) => s.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
+const cell = (s: string) => s.replace(/[\\|]/g, "\\$&").replace(/\s+/g, " ").trim();
 
 export function quarterToMarkdown(key: QuarterKey, q: Quarter): string {
   const out: string[] = [`# ${formatQuarterKey(key)}`, ""];
