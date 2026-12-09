@@ -11,6 +11,8 @@ import {
   removeHabit,
   shiftQuarter,
   updateHabit,
+  type Goal,
+  type Habit,
   type Quarter,
   type QuarterKey,
 } from "../quarter";
@@ -50,6 +52,12 @@ export type VimState = {
   past: State[];
   future: State[];
   insertBase: State | null;
+  // A row just created with o/O/:goal/:habit; Esc on it while still blank removes it again.
+  fresh: { kind: "goal" | "habit"; id: string } | null;
+  // Last repeatable action (x, Space, +, -) and its count, for `.`.
+  lastAct: { key: string; count: number } | null;
+  // Row copied with yy, pasted with p.
+  yank: { kind: "goal"; goal: Goal } | { kind: "habit"; habit: Habit } | null;
 };
 
 export type Effect = { type: "export" } | { type: "export-json" } | { type: "import" };
@@ -83,6 +91,9 @@ export function initVim(data: State, today: QuarterKey, tab: Tab = DEFAULT_TAB):
     past: [],
     future: [],
     insertBase: null,
+    fresh: null,
+    lastAct: null,
+    yank: null,
   };
   return { ...base, cursor: clampToTab(quarterOf(base), tab, base.cursor) };
 }
@@ -119,9 +130,34 @@ function leaveInsert(s: VimState): VimState {
     ...s,
     mode: "normal",
     insertBase: null,
+    fresh: null,
     past: changed ? [...s.past, s.insertBase!].slice(-HISTORY_LIMIT) : s.past,
     future: changed ? [] : s.future,
   };
+}
+
+// Esc in INSERT. A freshly created row that is still blank is dropped, undo history untouched.
+function escapeInsert(s: VimState): VimState {
+  const f = s.fresh;
+  if (f && s.past.length) {
+    const q = quarterOf(s);
+    const text =
+      f.kind === "goal"
+        ? q.goals.find((g) => g.id === f.id)?.title
+        : q.habits.find((h) => h.id === f.id)?.name;
+    if (text !== undefined && !text.trim()) {
+      const base: VimState = {
+        ...s,
+        mode: "normal",
+        insertBase: null,
+        fresh: null,
+        past: s.past.slice(0, -1),
+        message: `Empty ${f.kind} removed`,
+      };
+      return withData(base, s.past[s.past.length - 1]);
+    }
+  }
+  return leaveInsert(s);
 }
 
 const result = (state: VimState, handled = true, effects: Effect[] = []): Result => ({
@@ -145,6 +181,15 @@ export function reduce(s: VimState, action: Action): Result {
       );
     }
     case "focus": {
+      // Focusing the field we are already editing (the app does this after `o`) changes nothing.
+      if (
+        s.mode === "insert" &&
+        action.text &&
+        s.cursor.row === action.row &&
+        s.cursor.cell === action.cell
+      ) {
+        return result(s);
+      }
       const base = s.mode === "insert" ? leaveInsert(s) : s;
       const moved = withData(
         { ...base, cursor: { row: action.row, cell: action.cell } },
@@ -173,7 +218,7 @@ function onKey(s: VimState, key: string, id: string): Result {
   const nav = ARROW_NAV.exec(key);
   if (nav) return s.mode === "insert" ? insertMove(s, nav[2]) : result(s, false);
   if (s.mode === "insert") {
-    if (key === "Escape" || key === "ctrl-[") return result(leaveInsert(s));
+    if (key === "Escape" || key === "ctrl-[") return result(escapeInsert(s));
     return result(s, false);
   }
   if (s.mode === "command") return onCommandKey(s, key, id);
@@ -195,7 +240,10 @@ function runCommand(s: VimState, cmd: string, id: string): Result {
   switch (cmd) {
     case "export":
     case "w":
-      return result({ ...s, message: "Exported qdoc.md" }, true, [{ type: "export" }]);
+    case "wq":
+      return exportMd(s);
+    case "q":
+      return msg(s, "Nothing to quit — data is saved automatically");
     case "carry":
       return carry(s, id);
     case "export json":
@@ -239,7 +287,7 @@ function onNormalKey(s: VimState, key: string, id: string): Result {
   if (/^[0-9]$/.test(key) && (key !== "0" || count)) {
     return result({ ...clean, pending: (count + key).slice(0, 4) });
   }
-  if (["g", "d", "c", "]", "["].includes(key)) {
+  if (["g", "d", "c", "]", "[", "Z", "y"].includes(key)) {
     return result({ ...clean, pending: count + key });
   }
 
@@ -264,10 +312,93 @@ function onNormalKey(s: VimState, key: string, id: string): Result {
 
   if (key === "i" || key === "a") return startInsert(clean);
   if (key === "Enter") return loc && isTextCell(loc) ? startInsert(clean) : act(clean, k);
-  if (key === "x" || key === " ") return act(clean, k);
-  if (key === "+" || key === "=") return result(adjust(clean, k));
-  if (key === "-") return result(adjust(clean, -k));
+  if (key === "x" || key === " ") return repeatable(act(clean, k), key, k);
+  if (key === "+" || key === "=") return repeatable(result(adjust(clean, k)), key, k);
+  if (key === "-") return repeatable(result(adjust(clean, -k)), key, k);
+  if (key === ".") {
+    const last = s.lastAct;
+    if (!last) return msg(s, "Nothing to repeat");
+    const again = onNormalKey(
+      { ...clean, pending: count || (last.count > 1 ? String(last.count) : "") },
+      last.key,
+      id,
+    );
+    return again;
+  }
+  if (key === "w" || key === "b") return result(stepCell(clean, key === "w" ? k : -k));
+  if (key === "p") return result(paste(clean, id));
+  if (key.length === 1) return unknown(clean, key);
   return result(clean);
+}
+
+const repeatable = (r: Result, key: string, count: number): Result => ({
+  ...r,
+  state: { ...r.state, lastAct: { key, count } },
+});
+
+const unknown = (s: VimState, keys: string): Result =>
+  result({ ...s, message: `Unknown key: ${keys} — ? for help` });
+
+// w / b: next / previous cell, continuing onto the next / previous row of the tab.
+function stepCell(s: VimState, n: number): VimState {
+  const q = quarterOf(s);
+  const rows = rowsOf(q);
+  const { lo, hi } = tabRange(q, s.tab);
+  if (hi < lo) return s;
+  let { row, cell } = s.cursor;
+  for (let i = 0; i < Math.abs(n); i++) {
+    if (n > 0) {
+      if (cell < cellCount(rows[row].kind) - 1) cell++;
+      else if (row < hi) [row, cell] = [row + 1, 0];
+    } else if (cell > 0) cell--;
+    else if (row > lo) [row, cell] = [row - 1, cellCount(rows[row - 1].kind) - 1];
+  }
+  return moveTo(s, { row, cell });
+}
+
+function yank(s: VimState): Result {
+  const q = quarterOf(s);
+  const loc = locateIn(q, s.tab, s.cursor);
+  if (loc?.kind === "goal")
+    return result({
+      ...s,
+      yank: { kind: "goal", goal: q.goals[loc.index] },
+      message: "Yanked goal — p to paste below",
+    });
+  if (loc?.kind === "habit")
+    return result({
+      ...s,
+      yank: { kind: "habit", habit: q.habits[loc.index] },
+      message: "Yanked habit — p to paste below",
+    });
+  return msg(s, "Only goals and habits can be yanked");
+}
+
+// p: paste the yanked goal/habit (new id, habit weeks cleared) below the cursor row, or at the end.
+function paste(s: VimState, id: string): VimState {
+  const y = s.yank;
+  if (!y) return { ...s, message: "Nothing yanked — yy copies a goal or habit" };
+  const tab: Tab = y.kind === "goal" ? "goals" : "habits";
+  const q = quarterOf(s);
+  const loc = locateIn(q, s.tab, s.cursor);
+  const list = y.kind === "goal" ? q.goals : q.habits;
+  const at = loc?.kind === y.kind ? loc.index + 1 : list.length;
+  const next = commit({ ...s, tab }, (qq) =>
+    y.kind === "goal"
+      ? { ...qq, goals: [...qq.goals.slice(0, at), { ...y.goal, id }, ...qq.goals.slice(at)] }
+      : {
+          ...qq,
+          habits: [
+            ...qq.habits.slice(0, at),
+            { ...y.habit, id, weeks: y.habit.weeks.map(() => 0) },
+            ...qq.habits.slice(at),
+          ],
+        },
+  );
+  return {
+    ...next,
+    cursor: { row: rowIndex(quarterOf(next), y.kind, at), cell: firstEditableCell(y.kind) },
+  };
 }
 
 function onPrefixed(s: VimState, prefix: string, key: string, n: number | undefined) {
@@ -283,7 +414,9 @@ function onPrefixed(s: VimState, prefix: string, key: string, n: number | undefi
   if (prefix === "[" && key === "[") return result(switchTab(s, TABS[Math.max(tab - k, 0)]));
   if (prefix === "c" && key === "c") return startInsert(s);
   if (prefix === "d" && key === "d") return result(deleteRow(s));
-  return result(s);
+  if (prefix === "y" && key === "y") return yank(s);
+  if (prefix === "Z" && key === "Z") return exportMd(s);
+  return unknown(s, prefix + key);
 }
 
 function switchTab(s: VimState, tab: Tab): VimState {
@@ -377,12 +510,21 @@ function adjust(s: VimState, delta: number): VimState {
 function deleteRow(s: VimState): VimState {
   const q = quarterOf(s);
   const loc = locateIn(q, s.tab, s.cursor);
-  if (loc?.kind === "goal") return commit(s, (qq) => removeGoal(qq, q.goals[loc.index].id));
-  if (loc?.kind === "habit") return commit(s, (qq) => removeHabit(qq, q.habits[loc.index].id));
+  if (loc?.kind === "goal") {
+    const next = commit(s, (qq) => removeGoal(qq, q.goals[loc.index].id));
+    return { ...next, message: "Deleted goal — u to undo" };
+  }
+  if (loc?.kind === "habit") {
+    const next = commit(s, (qq) => removeHabit(qq, q.habits[loc.index].id));
+    return { ...next, message: "Deleted habit — u to undo" };
+  }
   return { ...s, message: "Only goals and habits can be deleted" };
 }
 
 // Inserts a goal or habit at `at` (clamped to the end), switches to its tab and edits its title.
+const exportMd = (s: VimState): Result =>
+  result({ ...s, message: `Exported qdoc-${s.key}.md` }, true, [{ type: "export" }]);
+
 function carry(s: VimState, id: string): Result {
   const prevKey = shiftQuarter(s.key, -1);
   const prev = s.data.quarters[prevKey] ?? emptyQuarter();
@@ -413,7 +555,11 @@ function addRow(s: VimState, kind: "goal" | "habit", at: number, id: string): Vi
     return { ...qq, habits: move(habits, habits.length - 1, index) };
   });
   const row = rowIndex(quarterOf(next), kind, index);
-  return enterInsert({ ...next, cursor: { row, cell: firstEditableCell(kind) } });
+  return enterInsert({
+    ...next,
+    fresh: { kind, id },
+    cursor: { row, cell: firstEditableCell(kind) },
+  });
 }
 
 function addRelative(s: VimState, below: boolean, id: string): VimState {

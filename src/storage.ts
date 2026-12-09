@@ -143,3 +143,22 @@ export function saveState(state: State, storage: Storage = localStorage): boolea
     return false;
   }
 }
+
+export const SEEN_HINTS_KEY = "qdoc:seen-hints";
+export const BANNER_KEY = "qdoc:banner-dismissed";
+
+export function loadFlag(key: string, storage: Storage = localStorage): boolean {
+  try {
+    return storage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function saveFlag(key: string, storage: Storage = localStorage): void {
+  try {
+    storage.setItem(key, "1");
+  } catch {
+    // Flags only tune hints; losing one is harmless.
+  }
+}

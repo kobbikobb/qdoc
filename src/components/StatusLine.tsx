@@ -3,7 +3,19 @@ import { quarterOf, type VimState } from "../vim/reducer";
 
 const MODE_LABEL = { normal: "-- NORMAL --", insert: "-- INSERT --", command: "-- COMMAND --" };
 
-export function StatusLine({ vim, onHelp }: { vim: VimState; onHelp: () => void }) {
+export const INSERT_HINT = "Esc done · Ctrl/Alt+↓ next · Ctrl/Alt+→ field";
+export const NORMAL_HINT = "j/k move · i edit · o add · x toggle · u undo · counts start 5–9";
+
+export function StatusLine({
+  vim,
+  onHelp,
+  showHint,
+}: {
+  vim: VimState;
+  onHelp: () => void;
+  showHint: boolean;
+}) {
+  const hint = vim.mode === "insert" ? INSERT_HINT : showHint ? NORMAL_HINT : "";
   return (
     <footer className="fixed inset-x-0 bottom-0 z-20 flex flex-nowrap items-center gap-x-3 sm:gap-x-6 bg-gray-900 px-4 py-1.5 font-mono text-sm text-gray-100">
       <span aria-live="polite" role="status" className="shrink-0 font-bold" data-testid="mode">
@@ -12,7 +24,9 @@ export function StatusLine({ vim, onHelp }: { vim: VimState; onHelp: () => void 
       {vim.mode === "command" ? (
         <span data-testid="command-line">:{vim.command}▌</span>
       ) : (
-        <span className="min-w-0 truncate text-gray-300">{vim.message}</span>
+        <span aria-live="polite" className="min-w-0 truncate text-gray-300">
+          {vim.message || hint}
+        </span>
       )}
       <span className="ml-auto flex min-w-0 items-center gap-3 text-xs sm:gap-6 sm:text-sm">
         <span data-testid="pending">{vim.pending}</span>

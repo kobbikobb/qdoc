@@ -8,7 +8,15 @@ const MARK = { "not-started": " ", "in-progress": "~", done: "x" } as const;
 const isoDate = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-export function quarterToMarkdown(key: QuarterKey, q: Quarter, today = new Date()): string {
+// Blank rows (created with o and never filled in) are not exported.
+const withoutBlank = (q: Quarter): Quarter => ({
+  ...q,
+  goals: q.goals.filter((g) => g.title.trim()),
+  habits: q.habits.filter((h) => h.name.trim()),
+});
+
+export function quarterToMarkdown(key: QuarterKey, raw: Quarter, today = new Date()): string {
+  const q = withoutBlank(raw);
   const { elapsed } = quarterProgress(key, today);
   const out: string[] = [
     "---",
@@ -28,7 +36,7 @@ export function quarterToMarkdown(key: QuarterKey, q: Quarter, today = new Date(
     out.push(`Goals: ${done}/${total} done, ${inProgress} in progress`, "");
   }
   for (const g of q.goals) {
-    out.push(`- [${MARK[g.status]}] ${line(g.title) || "Untitled"}`);
+    out.push(`- [${MARK[g.status]}] ${line(g.title)}`);
   }
   out.push("");
 
@@ -41,7 +49,7 @@ export function quarterToMarkdown(key: QuarterKey, q: Quarter, today = new Date(
     for (const h of q.habits) {
       const cells = h.weeks.map((c, w) => (w < elapsed ? c : "—"));
       const met = elapsed ? `${weeksMet(h, elapsed)}/${elapsed}` : "—";
-      out.push(`| ${cell(h.name) || "Untitled"} | ${h.target} | ${met} | ${cells.join(" | ")} |`);
+      out.push(`| ${cell(h.name)} | ${h.target} | ${met} | ${cells.join(" | ")} |`);
     }
   }
   out.push("");

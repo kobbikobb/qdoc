@@ -78,7 +78,7 @@ test("populate a whole quarter with the keyboard only, switching tabs with 1-4",
   await kb.type(":export");
   await kb.press("Enter");
   const file = await download;
-  expect(file.suggestedFilename()).toBe("qdoc.md");
+  expect(file.suggestedFilename()).toMatch(/^qdoc-\d{4}-Q[1-4]\.md$/);
   const md = await readFile((await file.path())!, "utf8");
   expect(md).toContain("Goals: 1/3 done, 1 in progress");
   expect(md).toContain("- [x] Run a marathon\n");
@@ -221,4 +221,39 @@ test("carry over from the previous quarter with :carry", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Goal 1 title")).toHaveValue("Open goal");
   await expect(page.getByText(/Carry over from/)).toHaveCount(0);
+});
+
+test("keyboard polish: empty row cancel, yy/p, dot repeat, unknown key, ZZ export, banner", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const mode = page.getByTestId("mode");
+  await expect(mode).toHaveText("-- NORMAL --");
+  await expect(page.getByText(/Keyboard-first: press \?/)).toBeVisible();
+  await expect(page.getByText(/j\/k move/)).toBeVisible();
+  await page.keyboard.type("o");
+  await expect(page.getByText(/Esc done · Ctrl\/Alt\+↓ next/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Goal 1 title")).toHaveCount(0);
+  await expect(page.getByText("Empty goal removed")).toBeVisible();
+  await page.keyboard.type("oShip it");
+  await page.keyboard.press("Escape");
+  await page.keyboard.type("yyp");
+  await expect(page.getByLabel("Goal 2 title")).toHaveValue("Ship it");
+  await page.keyboard.type("x.");
+  await page.keyboard.type("Q");
+  await expect(page.getByText("Unknown key: Q — ? for help")).toBeVisible();
+  await page.keyboard.type("dd");
+  await expect(page.getByText("Deleted goal — u to undo")).toBeVisible();
+  await page.keyboard.type("u");
+  await expect(page.getByLabel("Goal 2 title")).toHaveValue("Ship it");
+  await page.keyboard.type("?");
+  await expect(page.getByText("Quick start")).toBeVisible();
+  await page.keyboard.press("Escape");
+  const download = page.waitForEvent("download");
+  await page.keyboard.type("ZZ");
+  expect((await download).suggestedFilename()).toMatch(/^qdoc-\d{4}-Q[1-4]\.md$/);
+  await page.getByRole("button", { name: "Got it" }).click();
+  await page.reload();
+  await expect(page.getByText(/Keyboard-first/)).toHaveCount(0);
 });

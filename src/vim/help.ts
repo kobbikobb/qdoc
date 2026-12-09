@@ -1,5 +1,14 @@
 export type HelpGroup = { title: string; keys: [string, string][] };
 
+export const QUICK_START: [string, string][] = [
+  ["o", "add a goal or habit and type its title"],
+  ["Esc", "finish typing (back to NORMAL)"],
+  ["j / k", "move between rows;  1–4 switch tabs"],
+  ["x", "toggle a goal's status / tick a habit week"],
+  ["u", "undo;  dd deletes the row"],
+  [":export", "download Markdown;  :export json for a backup"],
+];
+
 export const HELP: HelpGroup[] = [
   {
     title: "Move",
@@ -12,7 +21,8 @@ export const HELP: HelpGroup[] = [
       ["]] / [[", "next / previous tab"],
       ["gt / gT", "next / previous quarter"],
       ["T", "today's quarter"],
-      ["5j, 7l …", "counts (start with 5-9; 1-4 switch tabs, then digits extend)"],
+      ["w / b", "next / previous cell (continues onto the next / previous row)"],
+      ["5j, 7l …", "counts must START with 5–9 (a bare 1–4 switches tab); more digits extend: 13x"],
     ],
   },
   {
@@ -25,6 +35,7 @@ export const HELP: HelpGroup[] = [
       ["o / O", "new goal / habit below / above (Goals, Habits tabs)"],
       ["dd", "delete goal or habit"],
       ["u / Ctrl-r", "undo / redo"],
+      ["yy / p", "copy a goal or habit / paste it below (habit weeks cleared)"],
     ],
   },
   {
@@ -32,12 +43,14 @@ export const HELP: HelpGroup[] = [
     keys: [
       ["x  Space", "cycle goal status / habit week"],
       ["+ / -", "habit weekly target ±1"],
+      [".", "repeat the last x, Space, + or - (a count overrides)"],
     ],
   },
   {
     title: "Commands",
     keys: [
-      [":export  :w", "download Markdown"],
+      [":export  :w  :wq  ZZ", "download Markdown"],
+      [":q", "nothing to quit — data is saved automatically"],
       [":goal  :habit", "append a goal / habit"],
       [":carry", "copy open goals + habits from the previous quarter"],
       [":export json  :import", "backup all data / restore a backup"],
