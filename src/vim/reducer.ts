@@ -3,7 +3,10 @@ import {
   addHabit,
   cycleGoalStatus,
   cycleWeek,
+  carryOver,
   emptyQuarter,
+  formatQuarterKey,
+  hasCarryOver,
   removeGoal,
   removeHabit,
   shiftQuarter,
@@ -58,7 +61,8 @@ export type Action =
   | { type: "blur" }
   | { type: "tab"; tab: Tab }
   | { type: "goto"; key: QuarterKey }
-  | { type: "replace"; data: State };
+  | { type: "replace"; data: State }
+  | { type: "carry"; id: string };
 
 export type Result = { state: VimState; effects: Effect[]; handled: boolean };
 
@@ -154,6 +158,8 @@ export function reduce(s: VimState, action: Action): Result {
       return result(s.mode === "insert" ? leaveInsert(s) : s);
     case "goto":
       return result(withData({ ...s, key: action.key }, s.data));
+    case "carry":
+      return carry(s.mode === "insert" ? leaveInsert(s) : s, action.id);
     case "replace": {
       const base = s.mode === "insert" ? { ...s, mode: "normal" as const } : s;
       return result(withData({ ...base, past: [], future: [], insertBase: null }, action.data));
@@ -190,6 +196,8 @@ function runCommand(s: VimState, cmd: string, id: string): Result {
     case "export":
     case "w":
       return result({ ...s, message: "Exported qdoc.md" }, true, [{ type: "export" }]);
+    case "carry":
+      return carry(s, id);
     case "export json":
       return result({ ...s, message: "Exported qdoc-backup.json" }, true, [
         { type: "export-json" },
@@ -375,6 +383,22 @@ function deleteRow(s: VimState): VimState {
 }
 
 // Inserts a goal or habit at `at` (clamped to the end), switches to its tab and edits its title.
+function carry(s: VimState, id: string): Result {
+  const prevKey = shiftQuarter(s.key, -1);
+  const prev = s.data.quarters[prevKey] ?? emptyQuarter();
+  const label = formatQuarterKey(prevKey);
+  if (!hasCarryOver(prev)) return result({ ...s, message: `Nothing to carry over from ${label}` });
+  let n = 0;
+  const copy = carryOver(prev, () => `${id}-${n++}`);
+  const next = commit(s, (q) => ({
+    ...q,
+    goals: [...q.goals, ...copy.goals],
+    habits: [...q.habits, ...copy.habits],
+  }));
+  const message = `Carried over ${copy.goals.length} goals, ${copy.habits.length} habits from ${label}`;
+  return result({ ...next, message });
+}
+
 function addRow(s: VimState, kind: "goal" | "habit", at: number, id: string): VimState {
   const tabbed: VimState = { ...s, tab: kind === "goal" ? "goals" : "habits" };
   const q = quarterOf(s);

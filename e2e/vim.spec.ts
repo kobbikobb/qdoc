@@ -85,7 +85,7 @@ test("populate a whole quarter with the keyboard only, switching tabs with 1-4",
   expect(md).toContain("- [~] Write a book\n");
   expect(md).toContain("- [ ] Secret goal\n");
   expect(md).not.toContain("target:");
-  expect(md).toContain("| Gym | 4 | 1 | 1 | 2 |");
+  expect(md).toMatch(/\| Gym \| 4 \| (\d+\/\d+|—) \| 1 \| 1 \| 2 \|/);
 });
 
 test("help overlay, quarter switching and no horizontal overflow", async ({ page }) => {
@@ -204,4 +204,21 @@ test("backup downloads JSON, corrupt data is kept aside, :import restores", asyn
   await expect(page.getByRole("alertdialog")).toBeVisible();
   await page.getByRole("button", { name: "Replace" }).click();
   await expect(page.getByLabel("Goal 1 title")).toHaveValue("Kept goal");
+});
+
+test("carry over from the previous quarter with :carry", async ({ page }) => {
+  await page.goto("/");
+  const mode = page.getByTestId("mode");
+  await expect(mode).toHaveText("-- NORMAL --");
+  await expect(page.getByTestId("week")).toContainText(/Week \d+ of 13/);
+  await expect(page.getByText(/No goals yet — press o/)).toBeVisible();
+  await page.keyboard.type("gT");
+  await page.keyboard.type("oOpen goal");
+  await page.keyboard.press("Escape");
+  await page.keyboard.type("gt");
+  await expect(page.getByText(/Carry over from Q\d \d{4}\?/)).toBeVisible();
+  await page.keyboard.type(":carry");
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Goal 1 title")).toHaveValue("Open goal");
+  await expect(page.getByText(/Carry over from/)).toHaveCount(0);
 });

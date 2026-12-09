@@ -75,6 +75,11 @@ export function GoalsSection({
         </span>
       }
     >
+      {quarter.goals.length === 0 && (
+        <p className="font-sans text-gray-600">
+          No goals yet — press <kbd className="font-mono">o</kbd> to add your first. Aim for 3–5.
+        </p>
+      )}
       <ul className="flex flex-col gap-1">
         {quarter.goals.map((g, i) => {
           const at = (cell: number) => focused?.index === i && focused.cell === cell;
@@ -99,7 +104,7 @@ export function GoalsSection({
               <WrapInput
                 aria-label={`Goal ${i + 1} title`}
                 data-pos={`${rowBase + i}:${GOAL_CELL.title}`}
-                placeholder="Goal"
+                placeholder="Outcome, e.g. 10 paying customers by Mar 31"
                 value={g.title}
                 onChange={(e) => update((q) => updateGoal(q, g.id, { title: e.target.value }))}
                 className={`min-w-0 flex-1 text-lg ${done ? "text-gray-500 line-through" : ""} ${cursorCls(at(GOAL_CELL.title))}`}
@@ -115,6 +120,9 @@ export function GoalsSection({
           );
         })}
       </ul>
+      {quarter.goals.length > 5 && (
+        <p className="font-sans text-sm text-amber-800">Fewer goals get finished.</p>
+      )}
       <button
         onClick={() => update((q) => addGoal(q, crypto.randomUUID()))}
         className={`${smallButton} self-start`}

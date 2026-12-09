@@ -1,6 +1,11 @@
 import { expect, test } from "vitest";
 import {
   addGoal,
+  carryOver,
+  hasCarryOver,
+  isBlank,
+  quarterProgress,
+  weeksMet,
   cycleGoalStatus,
   addHabit,
   currentQuarterKey,
@@ -63,4 +68,57 @@ test("habit lifecycle: add, edit, clamp target, cycle weeks, remove", () => {
   expect(cycleWeek(q, "h1", 13)).toEqual(q);
   expect(cycleWeek(q, "nope", 0)).toEqual(q);
   expect(removeHabit(q, "h1").habits).toEqual([]);
+});
+
+test("quarterProgress: current week, past and future quarters", () => {
+  expect(quarterProgress("2027-Q1", new Date(2027, 0, 1))).toMatchObject({
+    week: 1,
+    label: "Week 1 of 13",
+  });
+  expect(quarterProgress("2027-Q1", new Date(2027, 0, 7)).week).toBe(1);
+  expect(quarterProgress("2027-Q1", new Date(2027, 0, 8)).week).toBe(2);
+  expect(quarterProgress("2027-Q1", new Date(2027, 2, 31))).toMatchObject({
+    week: 13,
+    elapsed: 13,
+  });
+  expect(quarterProgress("2027-Q1", new Date(2027, 3, 1))).toMatchObject({
+    phase: "past",
+    label: "Ended",
+    week: null,
+  });
+  expect(quarterProgress("2027-Q2", new Date(2027, 2, 31))).toMatchObject({
+    phase: "future",
+    elapsed: 0,
+    label: "Starts Apr 1, 2027",
+  });
+});
+
+test("weeksMet counts only elapsed weeks", () => {
+  const h = { id: "h", name: "", target: 2, weeks: [2, 1, 2, 2, ...Array(9).fill(2)] };
+  expect(weeksMet(h, 3)).toBe(2);
+  expect(weeksMet(h, 0)).toBe(0);
+});
+
+test("carryOver keeps open goals and all habits as zeroed copies", () => {
+  const prev = {
+    ...emptyQuarter(),
+    goals: [
+      { id: "a", title: "Done", status: "done" as const },
+      { id: "b", title: "Open", status: "in-progress" as const },
+    ],
+    habits: [{ id: "h", name: "Read", target: 4, weeks: Array(13).fill(4) }],
+  };
+  let n = 0;
+  const out = carryOver(prev, () => `n${n++}`);
+  expect(out.goals).toEqual([{ id: "n0", title: "Open", status: "not-started" }]);
+  expect(out.habits[0]).toMatchObject({
+    id: "n1",
+    name: "Read",
+    target: 4,
+    weeks: Array(13).fill(0),
+  });
+  expect(hasCarryOver(prev)).toBe(true);
+  expect(hasCarryOver({ ...emptyQuarter(), goals: [prev.goals[0]] })).toBe(false);
+  expect(isBlank(emptyQuarter())).toBe(true);
+  expect(isBlank({ ...emptyQuarter(), lessons: "x" })).toBe(false);
 });

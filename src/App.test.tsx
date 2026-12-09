@@ -176,3 +176,62 @@ test("backup and :export json download all data; the help button opens help", as
   expect(screen.getByRole("dialog", { name: "Keyboard help" })).toBeTruthy();
   expect(emptyState().version).toBe(3);
 });
+
+test("header shows the week; past and future quarters say so", async () => {
+  render(<App today={today} />);
+  expect(screen.getByTestId("week").textContent).toBe("Week 6 of 13");
+  await userEvent.click(screen.getByRole("button", { name: "Previous quarter" }));
+  expect(screen.getByTestId("week").textContent).toBe("Ended");
+  await userEvent.click(screen.getByRole("button", { name: "Next quarter" }));
+  await userEvent.click(screen.getByRole("button", { name: "Next quarter" }));
+  expect(screen.getByTestId("week").textContent).toBe("Starts Apr 1, 2027");
+});
+
+test("habits show met-of-elapsed, empty states, and the goals hint", async () => {
+  render(<App today={today} />);
+  expect(screen.getByText(/No goals yet — press/)).toBeTruthy();
+  for (let i = 0; i < 6; i++)
+    await userEvent.click(screen.getByRole("button", { name: "+ Add goal" }));
+  expect(screen.getByText("Fewer goals get finished.")).toBeTruthy();
+  expect(screen.getAllByPlaceholderText(/10 paying customers/)).toHaveLength(6);
+  await openTab(/Habits/);
+  expect(screen.getByText(/No habits yet — press/)).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "+ Add habit" }));
+  expect(screen.getByText("met 0 of 6 weeks")).toBeTruthy();
+  await openTab(/Review/);
+  expect(screen.getByText(/Midpoint check/)).toBeTruthy();
+  expect(screen.getByPlaceholderText("Which goal moved most, and why?")).toBeTruthy();
+});
+
+test("offers to carry over from the previous quarter", async () => {
+  localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify({
+      version: 3,
+      quarters: { "2026-Q4": { goals: [{ id: "g", title: "Old goal", status: "in-progress" }] } },
+    }),
+  );
+  render(<App today={today} />);
+  expect(screen.getByText(/Carry over from Q4 2026\?/)).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Not now" }));
+  expect(screen.queryByText(/Carry over from/)).toBeNull();
+  await userEvent.keyboard(":carry{Enter}");
+  expect(((await screen.findByLabelText("Goal 1 title")) as HTMLTextAreaElement).value).toBe(
+    "Old goal",
+  );
+  expect(saved().goals[0].status).toBe("not-started");
+});
+
+test("the carry prompt button copies and then disappears", async () => {
+  localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify({
+      version: 3,
+      quarters: { "2026-Q4": { goals: [{ id: "g", title: "Old", status: "not-started" }] } },
+    }),
+  );
+  render(<App today={today} />);
+  await userEvent.click(screen.getByRole("button", { name: "Carry over" }));
+  expect(screen.queryByText(/Carry over from/)).toBeNull();
+  expect(saved().goals).toHaveLength(1);
+});

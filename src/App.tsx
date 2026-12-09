@@ -6,7 +6,16 @@ import { QuarterSwitcher } from "./components/QuarterSwitcher";
 import { ReviewSection } from "./components/ReviewSection";
 import { ThemeSection } from "./components/ThemeSection";
 import { quarterToMarkdown } from "./export";
-import { currentQuarterKey, type Quarter } from "./quarter";
+import {
+  currentQuarterKey,
+  emptyQuarter,
+  formatQuarterKey,
+  hasCarryOver,
+  isBlank,
+  quarterProgress,
+  shiftQuarter,
+  type Quarter,
+} from "./quarter";
 import { HelpOverlay } from "./components/HelpOverlay";
 import { StatusLine } from "./components/StatusLine";
 import { locateIn, TABS, TAB_LABEL, type RowKind } from "./vim/cursor";
@@ -59,6 +68,17 @@ export function App({ today = new Date() }: { today?: Date }) {
   const [vim, dispatch] = useVim(() => initVim(loaded.state, current, loadTab()));
   const { key, mode, cursor } = vim;
   const quarter = quarterOf(vim);
+  const todayRef = useRef(today);
+  useEffect(() => {
+    todayRef.current = today;
+  }, [today]);
+  const progress = quarterProgress(key, today);
+  const prevKey = shiftQuarter(key, -1);
+  const [dismissedCarry, setDismissedCarry] = useState<string[]>([]);
+  const offerCarry =
+    isBlank(quarter) &&
+    hasCarryOver(vim.data.quarters[prevKey] ?? emptyQuarter()) &&
+    !dismissedCarry.includes(key);
   const [notice, setNotice] = useState(loaded.notice);
   const [saveFailed, setSaveFailed] = useState(false);
   const [pendingImport, setPendingImport] = useState<State | null>(null);
@@ -127,7 +147,7 @@ export function App({ today = new Date() }: { today?: Date }) {
       if (handled) e.preventDefault();
       for (const effect of effects) {
         if (effect.type === "export")
-          downloadMarkdown(quarterToMarkdown(state.key, quarterOf(state)));
+          downloadMarkdown(quarterToMarkdown(state.key, quarterOf(state), todayRef.current));
         else if (effect.type === "export-json") downloadJson(state.data);
         else fileInput.current?.click();
       }
@@ -190,7 +210,12 @@ export function App({ today = new Date() }: { today?: Date }) {
       className="mx-auto flex min-h-dvh max-w-6xl flex-col gap-10 px-4 py-8 pb-20 font-serif text-gray-900 sm:px-6 lg:px-10"
     >
       <header className="flex flex-wrap items-center justify-between gap-3 font-sans">
-        <h1 className="text-xl font-bold tracking-tight">qdoc</h1>
+        <div className="flex items-baseline gap-3">
+          <h1 className="text-xl font-bold tracking-tight">qdoc</h1>
+          <span data-testid="week" className="text-sm text-gray-600">
+            {progress.label}
+          </span>
+        </div>
         <div className="flex items-center gap-4">
           <QuarterSwitcher
             value={key}
@@ -198,7 +223,7 @@ export function App({ today = new Date() }: { today?: Date }) {
             onChange={(k) => dispatch({ type: "goto", key: k })}
           />
           <button
-            onClick={() => downloadMarkdown(quarterToMarkdown(key, quarter))}
+            onClick={() => downloadMarkdown(quarterToMarkdown(key, quarter, today))}
             className="rounded-md bg-gray-900 px-3 py-1.5 text-sm text-white hover:bg-gray-700 coarse:min-h-11"
           >
             Download .md
@@ -236,6 +261,24 @@ export function App({ today = new Date() }: { today?: Date }) {
           {notice}
           <button onClick={() => setNotice("")} className={smallButton}>
             Dismiss
+          </button>
+        </p>
+      )}
+      {offerCarry && (
+        <p className="-mt-6 flex flex-wrap items-center gap-3 rounded bg-blue-50 px-3 py-2 font-sans text-sm text-blue-900">
+          Carry over from {formatQuarterKey(prevKey)}? Open goals and habits are copied (or type
+          :carry).
+          <button
+            onClick={() => dispatch({ type: "carry", id: crypto.randomUUID() })}
+            className={`${smallButton} bg-blue-100`}
+          >
+            Carry over
+          </button>
+          <button
+            onClick={() => setDismissedCarry([...dismissedCarry, key])}
+            className={smallButton}
+          >
+            Not now
           </button>
         </p>
       )}
@@ -293,11 +336,18 @@ export function App({ today = new Date() }: { today?: Date }) {
             quarter={quarter}
             update={update}
             focused={at("habit")}
+            progress={progress}
             rowBase={habitsBase}
           />
         )}
         {vim.tab === "review" && (
-          <ReviewSection quarter={quarter} update={update} focused={review} rowBase={reviewBase} />
+          <ReviewSection
+            quarter={quarter}
+            update={update}
+            focused={review}
+            rowBase={reviewBase}
+            week={progress.week}
+          />
         )}
       </div>
       <StatusLine vim={vim} onHelp={() => dispatch({ type: "key", key: "?", id: "" })} />
