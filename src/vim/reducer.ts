@@ -16,6 +16,8 @@ import {
   cellCount,
   clampCursor,
   HABIT_CELL,
+  firstEditableCell,
+  GOAL_CELL,
   isEditableCell,
   isTextCell,
   locate,
@@ -296,7 +298,11 @@ const moveTo = (s: VimState, c: Cursor): VimState => ({
 });
 
 function startInsert(s: VimState): Result {
-  if (!isTextCell(locate(quarterOf(s), s.cursor))) return msg(s, "Not a text field");
+  const loc = locate(quarterOf(s), s.cursor);
+  if (loc.kind === "goal" && loc.cell === GOAL_CELL.status) {
+    return result(enterInsert({ ...s, cursor: { row: s.cursor.row, cell: GOAL_CELL.title } }));
+  }
+  if (!isTextCell(loc)) return msg(s, "Not a text field");
   return result(enterInsert(s));
 }
 
@@ -359,7 +365,7 @@ function addRow(s: VimState, kind: "goal" | "habit", at: number, id: string): Vi
     return { ...qq, habits: move(habits, habits.length - 1, index) };
   });
   const row = rowIndex(quarterOf(next), kind, index);
-  return enterInsert({ ...next, cursor: { row, cell: 0 } });
+  return enterInsert({ ...next, cursor: { row, cell: firstEditableCell(kind) } });
 }
 
 function addRelative(s: VimState, below: boolean, id: string): VimState {

@@ -85,9 +85,9 @@ export function HabitsSection({
                       onClick={() => update((q) => cycleWeek(q, h.id, w))}
                       className={`h-8 rounded text-xs outline-none focus-visible:ring-2 focus-visible:ring-gray-400 ${
                         isWeekMet(h, w)
-                          ? "bg-gray-900 text-white"
+                          ? "bg-emerald-600 text-white"
                           : count > 0
-                            ? "bg-gray-300 text-gray-900"
+                            ? "bg-emerald-100 text-emerald-800"
                             : "bg-gray-100 text-gray-400 hover:bg-gray-200"
                       } ${at(HABIT_CELL.weeks + w) ? "ring-2 ring-blue-600 ring-offset-1" : ""}`}
                     >

@@ -26,7 +26,9 @@ test("adds, edits, completes and deletes a goal", async () => {
   expect(saved().goals[0]).toMatchObject({ title: "Run", target: "10k", status: "not-started" });
   const status = () => screen.getByRole("button", { name: /Goal 1 status/ });
   await userEvent.click(status());
-  expect(status().getAttribute("aria-label")).toBe("Goal 1 status: In progress");
+  expect(status().getAttribute("aria-label")).toBe(
+    "Goal 1 status: In progress. Activate to change",
+  );
   await userEvent.click(status());
   expect(saved().goals[0].status).toBe("done");
   expect(screen.getByLabelText("Goals done").textContent).toBe("1/1 done · 0 in progress");

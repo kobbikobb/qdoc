@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   addGoal,
   cycleGoalStatus,
@@ -18,18 +19,39 @@ import {
   type Update,
 } from "./Section";
 
-const STATUS: Record<GoalStatus, { label: string; icon: string; cls: string }> = {
+const STATUS: Record<GoalStatus, { label: string; cls: string; icon: ReactNode }> = {
   "not-started": {
     label: "Not started",
-    icon: "○",
-    cls: "bg-gray-100 text-gray-500 hover:bg-gray-200",
+    cls: "text-gray-300 hover:text-gray-400",
+    icon: <circle cx="10" cy="10" r="7.25" fill="none" stroke="currentColor" strokeWidth="1.5" />,
   },
   "in-progress": {
     label: "In progress",
-    icon: "◐",
-    cls: "bg-amber-100 text-amber-900 hover:bg-amber-200",
+    cls: "text-amber-500 hover:text-amber-600",
+    icon: (
+      <>
+        <circle cx="10" cy="10" r="7.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M10 2.75a7.25 7.25 0 0 0 0 14.5z" fill="currentColor" />
+      </>
+    ),
   },
-  done: { label: "Done", icon: "●", cls: "bg-gray-900 text-white hover:bg-gray-700" },
+  done: {
+    label: "Done",
+    cls: "text-emerald-600 hover:text-emerald-700",
+    icon: (
+      <>
+        <circle cx="10" cy="10" r="8" fill="currentColor" />
+        <path
+          d="m6.4 10.2 2.4 2.4 4.8-5"
+          fill="none"
+          stroke="white"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </>
+    ),
+  },
 };
 
 export function GoalsSection({
@@ -57,18 +79,30 @@ export function GoalsSection({
         {quarter.goals.map((g, i) => {
           const at = (cell: number) => focused?.index === i && focused.cell === cell;
           const status = STATUS[g.status];
+          const done = g.status === "done";
           return (
             <li
               key={g.id}
-              className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded px-1 py-0.5 ${rowCls(focused?.index === i)}`}
+              className={`group flex items-center gap-2 rounded px-1 py-0.5 ${rowCls(focused?.index === i)}`}
             >
+              <button
+                aria-label={`Goal ${i + 1} status: ${status.label}. Activate to change`}
+                data-pos={`${rowBase + i}:${GOAL_CELL.status}`}
+                title={`${status.label} — click to change`}
+                onClick={() => update((q) => cycleGoalStatus(q, g.id))}
+                className={`shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-gray-400 ${status.cls} ${at(GOAL_CELL.status) ? "ring-2 ring-blue-600 ring-offset-1" : ""}`}
+              >
+                <svg viewBox="0 0 20 20" className="size-6" aria-hidden="true">
+                  {status.icon}
+                </svg>
+              </button>
               <input
                 aria-label={`Goal ${i + 1} title`}
                 data-pos={`${rowBase + i}:${GOAL_CELL.title}`}
                 placeholder="Goal"
                 value={g.title}
                 onChange={(e) => update((q) => updateGoal(q, g.id, { title: e.target.value }))}
-                className={`${inlineInput} min-w-0 flex-1 basis-48 text-lg ${g.status === "done" ? "text-gray-400 line-through" : ""} ${cursorCls(at(GOAL_CELL.title))}`}
+                className={`${inlineInput} min-w-0 flex-[2] text-lg ${done ? "text-gray-400 line-through" : ""} ${cursorCls(at(GOAL_CELL.title))}`}
               />
               <input
                 aria-label={`Goal ${i + 1} target`}
@@ -76,21 +110,12 @@ export function GoalsSection({
                 placeholder="Target"
                 value={g.target}
                 onChange={(e) => update((q) => updateGoal(q, g.id, { target: e.target.value }))}
-                className={`${inlineInput} min-w-0 flex-1 basis-40 sm:max-w-xs lg:max-w-sm ${cursorCls(at(GOAL_CELL.target))}`}
+                className={`${inlineInput} min-w-0 flex-1 text-base placeholder:text-gray-300 ${done ? "text-gray-400" : "text-gray-500"} ${cursorCls(at(GOAL_CELL.target))}`}
               />
-              <button
-                aria-label={`Goal ${i + 1} status: ${status.label}`}
-                data-pos={`${rowBase + i}:${GOAL_CELL.status}`}
-                title="Click to change status"
-                onClick={() => update((q) => cycleGoalStatus(q, g.id))}
-                className={`w-32 shrink-0 rounded px-2 py-1 font-sans text-sm outline-none focus-visible:ring-2 focus-visible:ring-gray-400 ${status.cls} ${at(GOAL_CELL.status) ? "ring-2 ring-blue-600 ring-offset-1" : ""}`}
-              >
-                {status.icon} {status.label}
-              </button>
               <button
                 aria-label={`Delete goal ${i + 1}`}
                 onClick={() => update((q) => removeGoal(q, g.id))}
-                className={smallButton}
+                className={`${smallButton} shrink-0 text-gray-400 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100`}
               >
                 ✕
               </button>
