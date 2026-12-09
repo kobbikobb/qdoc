@@ -19,7 +19,7 @@ test("populates a quarter using only the keyboard", async () => {
   expect(mode()).toBe("-- NORMAL --");
   expect(document.activeElement).toBe(document.body);
 
-  await user.keyboard("oRun{Escape}3+x");
+  await user.keyboard("oRun{Escape}xx");
   await user.keyboard("oRead{Escape}");
   await user.keyboard("Go");
   await user.keyboard("Gym{Escape}lll");
@@ -29,8 +29,8 @@ test("populates a quarter using only the keyboard", async () => {
 
   expect(saved()).toMatchObject({ theme: "Focus", wins: "win" });
   expect(saved().goals).toMatchObject([
-    { title: "Run", progress: 100, done: true },
-    { title: "Read", progress: 0 },
+    { title: "Run", status: "done" },
+    { title: "Read", status: "not-started" },
   ]);
   expect(saved().habits[0]).toMatchObject({ name: "Gym" });
   expect(saved().habits[0].weeks[1]).toBe(2);
@@ -55,11 +55,11 @@ test("Ctrl/Alt+Arrow types through fields without leaving INSERT", async () => {
   const user = userEvent.setup();
   render(<App today={today} />);
   await user.keyboard("iT{Escape}oGoal{Alt>}{ArrowRight}{/Alt}");
-  expect(document.activeElement).toBe(screen.getByLabelText("Goal 1 percent"));
-  await user.keyboard("55{Control>}{ArrowDown}{/Control}W");
+  expect(document.activeElement).toBe(screen.getByLabelText("Goal 1 target"));
+  await user.keyboard("10k{Control>}{ArrowDown}{/Control}W");
   expect(mode()).toBe("-- INSERT --");
   expect(saved()).toMatchObject({ theme: "T", wins: "W" });
-  expect(saved().goals[0]).toMatchObject({ title: "Goal", progress: 55 });
+  expect(saved().goals[0]).toMatchObject({ title: "Goal", target: "10k" });
   await user.keyboard("{Control>}{ArrowUp}{/Control}");
   expect(document.activeElement).toBe(screen.getByLabelText("Goal 1 title"));
 });

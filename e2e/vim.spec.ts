@@ -13,17 +13,21 @@ test("populate a whole quarter with the keyboard only", async ({ page }) => {
   await expect(mode).toHaveText("-- NORMAL --");
 
   await kb.type("oRun a marathon");
+  await kb.press("Alt+ArrowRight");
+  await kb.type("42k");
+  await expect(mode).toHaveText("-- INSERT --");
   await kb.press("Escape");
-  await kb.type("4+x");
+  await kb.type("xx");
   await kb.type("oWrite a book");
   await kb.press("Escape");
-  await kb.type("5+");
+  await kb.type("x");
   await kb.type("oSecret goal");
   await kb.press("Escape");
 
-  await expect(page.getByLabel("Goal 1 progress")).toHaveValue("100");
-  await expect(page.getByLabel("Goal 1 done")).toBeChecked();
-  await expect(page.getByLabel("Goal 2 progress")).toHaveValue("50");
+  await expect(page.getByLabel("Goal 1 target")).toHaveValue("42k");
+  await expect(page.getByRole("button", { name: "Goal 1 status: Done" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Goal 2 status: In progress" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Goal 3 status: Not started" })).toBeVisible();
 
   await kb.type("Go");
   await kb.type("Gym");
@@ -63,8 +67,10 @@ test("populate a whole quarter with the keyboard only", async ({ page }) => {
   const file = await download;
   expect(file.suggestedFilename()).toBe("qdoc.md");
   const md = await readFile((await file.path())!, "utf8");
-  expect(md).toContain("- [x] Run a marathon (100%)");
-  expect(md).toContain("- [ ] Write a book (50%)");
+  expect(md).toContain("Goals: 1/3 done, 1 in progress");
+  expect(md).toContain("- [x] Run a marathon — target: 42k");
+  expect(md).toContain("- [~] Write a book\n");
+  expect(md).toContain("- [ ] Secret goal\n");
   expect(md).toContain("| Gym | 4 | 1 | 1 | 2 |");
 });
 
@@ -106,7 +112,7 @@ test("type through the document with Ctrl/Alt+Arrow without leaving INSERT", asy
   await kb.press("Control+ArrowDown");
   await kb.type("Run a marathon");
   await kb.press("Alt+ArrowRight");
-  await kb.type("40");
+  await kb.type("40 pages");
   await kb.press("Control+ArrowDown");
   await kb.type("Write a book");
   await kb.press("Alt+ArrowDown");
@@ -126,7 +132,7 @@ test("type through the document with Ctrl/Alt+Arrow without leaving INSERT", asy
   await page.reload();
   await expect(page.getByLabel("Theme", { exact: true })).toHaveValue("Deep work");
   await expect(page.getByLabel("Goal 1 title")).toHaveValue("Run a marathon");
-  await expect(page.getByLabel("Goal 1 percent")).toHaveValue("40");
+  await expect(page.getByLabel("Goal 1 target")).toHaveValue("40 pages");
   await expect(page.getByLabel("Goal 2 title")).toHaveValue("Write a book");
   await expect(page.getByLabel("Habit 1 name")).toHaveValue("Gym");
   await expect(page.getByLabel("Habit 1 weekly target")).toHaveValue("5");

@@ -17,18 +17,18 @@ npm run deploy        # build + wrangler deploy
 
 The whole app works without a mouse. `NORMAL` mode is the default; `i`/`a`/`Enter`/`cc` edit the focused text field (`INSERT`), `Esc` or `Ctrl-[` saves and returns. Press `?` for the in-app reference.
 
-| Keys                                       | Action                                                                                                                                                                    |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `j` `k` / `↓` `↑`                          | next / previous row (theme, goals, habits, wins, lessons)                                                                                                                 |
-| `h` `l` / `←` `→`, `0`, `$`                | move between cells (goal: title, progress, done; habit: name, target, 13 weeks)                                                                                           |
-| `gg` `G`, `3G`, `]]` `[[`                  | first / last / nth row, next / previous section                                                                                                                           |
-| `gt` `gT` `T`                              | next / previous / today's quarter                                                                                                                                         |
-| `o` `O`                                    | new goal or habit below / above (on Theme: first goal; on Wins/Lessons: new habit)                                                                                        |
-| `dd`, `u`, `Ctrl-r`                        | delete goal/habit, undo, redo                                                                                                                                             |
-| `Ctrl`/`Alt` + `↓` `↑` `→` `←` (in INSERT) | save and jump to the next / previous row or field, staying in INSERT. Use `Alt` where the OS reserves `Ctrl+Arrow` (macOS). Editable fields: titles, goal %, habit target |
-| `x` `Space`                                | toggle goal done / cycle habit week cell                                                                                                                                  |
-| `+` `-`                                    | goal progress ±10 / habit weekly target ±1 (on name or target cell)                                                                                                       |
-| `:export` `:w` `:help` `:goal` `:habit`    | command line (`Esc` cancels)                                                                                                                                              |
+| Keys                                       | Action                                                                                                                                                                         |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `j` `k` / `↓` `↑`                          | next / previous row (theme, goals, habits, wins, lessons)                                                                                                                      |
+| `h` `l` / `←` `→`, `0`, `$`                | move between cells (goal: title, target, status; habit: name, target, 13 weeks)                                                                                                |
+| `gg` `G`, `3G`, `]]` `[[`                  | first / last / nth row, next / previous section                                                                                                                                |
+| `gt` `gT` `T`                              | next / previous / today's quarter                                                                                                                                              |
+| `o` `O`                                    | new goal or habit below / above (on Theme: first goal; on Wins/Lessons: new habit)                                                                                             |
+| `dd`, `u`, `Ctrl-r`                        | delete goal/habit, undo, redo                                                                                                                                                  |
+| `Ctrl`/`Alt` + `↓` `↑` `→` `←` (in INSERT) | save and jump to the next / previous row or field, staying in INSERT. Use `Alt` where the OS reserves `Ctrl+Arrow` (macOS). Editable fields: titles, goal target, habit target |
+| `x` `Space`                                | cycle goal status (not started → in progress → done) / cycle habit week cell                                                                                                   |
+| `+` `-`                                    | habit weekly target ±1 (on name or target cell)                                                                                                                                |
+| `:export` `:w` `:help` `:goal` `:habit`    | command line (`Esc` cancels)                                                                                                                                                   |
 
 Counts work (`3j`, `2l`, `5+`). Ctrl/Meta/Alt shortcuts (except `Ctrl-r`, `Ctrl-[`) and `Tab` are left to the browser. The key logic is a pure reducer in `src/vim/`.
 

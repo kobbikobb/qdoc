@@ -1,7 +1,9 @@
 export const WEEKS = 13;
 export const MAX_TARGET = 7;
 
-export type Goal = { id: string; title: string; progress: number; done: boolean };
+export const GOAL_STATUSES = ["not-started", "in-progress", "done"] as const;
+export type GoalStatus = (typeof GOAL_STATUSES)[number];
+export type Goal = { id: string; title: string; target: string; status: GoalStatus };
 export type Habit = { id: string; name: string; target: number; weeks: number[] };
 export type Quarter = {
   theme: string;
@@ -45,19 +47,31 @@ export function emptyQuarter(): Quarter {
 }
 
 export function addGoal(q: Quarter, id: string): Quarter {
-  return { ...q, goals: [...q.goals, { id, title: "", progress: 0, done: false }] };
+  return {
+    ...q,
+    goals: [...q.goals, { id, title: "", target: "", status: "not-started" as const }],
+  };
 }
 
 export function updateGoal(q: Quarter, id: string, patch: Partial<Omit<Goal, "id">>): Quarter {
   return {
     ...q,
-    goals: q.goals.map((g) => {
-      if (g.id !== id) return g;
-      const next = { ...g, ...patch };
-      if (patch.progress !== undefined) next.progress = clamp(patch.progress, 0, 100);
-      if (patch.done === true && patch.progress === undefined) next.progress = 100;
-      return next;
-    }),
+    goals: q.goals.map((g) => (g.id === id ? { ...g, ...patch } : g)),
+  };
+}
+
+// Cycles not-started -> in-progress -> done -> not-started.
+export function cycleGoalStatus(q: Quarter, id: string): Quarter {
+  return {
+    ...q,
+    goals: q.goals.map((g) =>
+      g.id === id
+        ? {
+            ...g,
+            status: GOAL_STATUSES[(GOAL_STATUSES.indexOf(g.status) + 1) % GOAL_STATUSES.length],
+          }
+        : g,
+    ),
   };
 }
 
@@ -111,8 +125,9 @@ export function cycleWeek(q: Quarter, id: string, week: number): Quarter {
   };
 }
 
-export function goalSummary(q: Quarter): { done: number; total: number } {
-  return { done: q.goals.filter((g) => g.done).length, total: q.goals.length };
+export function goalSummary(q: Quarter): { done: number; inProgress: number; total: number } {
+  const count = (status: GoalStatus) => q.goals.filter((g) => g.status === status).length;
+  return { done: count("done"), inProgress: count("in-progress"), total: q.goals.length };
 }
 
 export { clamp };
