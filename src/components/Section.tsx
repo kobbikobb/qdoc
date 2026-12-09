@@ -5,6 +5,12 @@ export const inlineInput =
 export const smallButton =
   "rounded px-2 py-1 font-sans text-sm text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus-visible:ring-2 focus-visible:ring-gray-400 outline-none";
 
+export const cursorCls = (on: boolean) => (on ? "ring-2 ring-blue-600 bg-blue-50" : "");
+export const rowCls = (on: boolean) => (on ? "bg-blue-50/60" : "");
+
+// Cursor position inside a section: row index within the section and cell within the row.
+export type Focus = { index: number; cell: number } | null;
+
 export function Section({
   title,
   children,

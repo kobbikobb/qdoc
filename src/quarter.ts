@@ -82,7 +82,10 @@ export function updateHabit(
     habits: q.habits.map((h) => {
       if (h.id !== id) return h;
       const next = { ...h, ...patch };
-      if (patch.target !== undefined) next.target = clamp(patch.target, 1, MAX_TARGET);
+      if (patch.target !== undefined) {
+        next.target = clamp(patch.target, 1, MAX_TARGET);
+        next.weeks = h.weeks.map((c) => Math.min(c, next.target));
+      }
       return next;
     }),
   };

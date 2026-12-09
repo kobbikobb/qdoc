@@ -13,6 +13,24 @@ npm run format        # auto-format
 npm run deploy        # build + wrangler deploy
 ```
 
+## Keyboard (vim-style)
+
+The whole app works without a mouse. `NORMAL` mode is the default; `i`/`a`/`Enter`/`cc` edit the focused text field (`INSERT`), `Esc` or `Ctrl-[` saves and returns. Press `?` for the in-app reference.
+
+| Keys                                    | Action                                                                             |
+| --------------------------------------- | ---------------------------------------------------------------------------------- |
+| `j` `k` / `↓` `↑`                       | next / previous row (theme, goals, habits, wins, lessons)                          |
+| `h` `l` / `←` `→`, `0`, `$`             | move between cells (goal: title, progress, done; habit: name, target, 13 weeks)    |
+| `gg` `G`, `3G`, `]]` `[[`               | first / last / nth row, next / previous section                                    |
+| `gt` `gT` `T`                           | next / previous / today's quarter                                                  |
+| `o` `O`                                 | new goal or habit below / above (on Theme: first goal; on Wins/Lessons: new habit) |
+| `dd`, `u`, `Ctrl-r`                     | delete goal/habit, undo, redo                                                      |
+| `x` `Space`                             | toggle goal done / cycle habit week cell                                           |
+| `+` `-`                                 | goal progress ±10 / habit weekly target ±1 (on name or target cell)                |
+| `:export` `:w` `:help` `:goal` `:habit` | command line (`Esc` cancels)                                                       |
+
+Counts work (`3j`, `2l`, `5+`). Ctrl/Meta/Alt shortcuts (except `Ctrl-r`, `Ctrl-[`) and `Tab` are left to the browser. The key logic is a pure reducer in `src/vim/`.
+
 ## CI/CD
 
 `.github/workflows/ci.yml` runs on every PR and push to `main`: lint/format/typecheck, unit tests (80% coverage threshold), Playwright e2e, and `npm audit` (high+). Pushes to `main` deploy only if all pass, then publish a GitHub Release (`v0.1.<run number>`, auto-generated notes). CodeQL and Dependabot are enabled; `main` is protected and requires these checks via PR.
