@@ -1,8 +1,10 @@
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { addGoal, addHabit, emptyQuarter } from "./quarter";
 import {
   emptyState,
+  loadInitialState,
   loadState,
+  parseState,
   loadTab,
   saveState,
   saveTab,
@@ -166,4 +168,54 @@ test("remembers the active tab and falls back to goals", () => {
   expect(loadTab()).toBe("review");
   localStorage.setItem(TAB_KEY, "nope");
   expect(loadTab()).toBe("goals");
+});
+
+test("saveState reports failure instead of throwing", () => {
+  const full = {
+    setItem: () => {
+      throw new Error("quota");
+    },
+  } as unknown as Storage;
+  expect(saveState(emptyState(), full)).toBe(false);
+  expect(saveState(emptyState())).toBe(true);
+  expect(() => saveTab("goals", full)).not.toThrow();
+});
+
+test("unreadable data is copied aside, not lost", () => {
+  localStorage.setItem(STORAGE_KEY, "{nope");
+  const { state, notice } = loadInitialState(localStorage, 42);
+  expect(state).toEqual(emptyState());
+  expect(notice).toContain("qdoc:state:corrupt-42");
+  expect(localStorage.getItem("qdoc:state:corrupt-42")).toBe("{nope");
+  expect(localStorage.getItem(STORAGE_KEY)).toBe("{nope");
+});
+
+test("initial load: nothing stored or valid data gives no notice; failed copy is reported", () => {
+  expect(loadInitialState().notice).toBe("");
+  saveState(emptyState());
+  expect(loadInitialState().notice).toBe("");
+  localStorage.setItem(STORAGE_KEY, "{nope");
+  const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("quota");
+  });
+  expect(loadInitialState().notice).toContain("no copy");
+  spy.mockRestore();
+});
+
+test("parseState validates backups", () => {
+  expect(parseState("{nope")).toBeNull();
+  expect(
+    parseState(JSON.stringify({ version: 3, quarters: { "2027-Q1": { theme: "x" } } }))?.quarters[
+      "2027-Q1"
+    ].theme,
+  ).toBe("x");
+});
+
+test("loading survives a throwing storage", () => {
+  const broken = {
+    getItem: () => {
+      throw new Error("denied");
+    },
+  } as unknown as Storage;
+  expect(loadState(broken)).toEqual(emptyState());
 });

@@ -11,18 +11,18 @@ import {
 import { GOAL_CELL } from "../vim/cursor";
 import {
   cursorCls,
-  inlineInput,
   rowCls,
   Section,
   smallButton,
   type Focus,
+  WrapInput,
   type Update,
 } from "./Section";
 
 const STATUS: Record<GoalStatus, { label: string; cls: string; icon: ReactNode }> = {
   "not-started": {
     label: "Not started",
-    cls: "text-gray-300 hover:text-gray-400",
+    cls: "text-gray-500 hover:text-gray-700",
     icon: <circle cx="10" cy="10" r="7.25" fill="none" stroke="currentColor" strokeWidth="1.5" />,
   },
   "in-progress": {
@@ -83,31 +83,31 @@ export function GoalsSection({
           return (
             <li
               key={g.id}
-              className={`group flex items-center gap-2 rounded px-1 py-0.5 ${rowCls(focused?.index === i)}`}
+              className={`group flex items-start gap-2 rounded px-1 py-0.5 ${rowCls(focused?.index === i)}`}
             >
               <button
                 aria-label={`Goal ${i + 1} status: ${status.label}. Activate to change`}
                 data-pos={`${rowBase + i}:${GOAL_CELL.status}`}
                 title={`${status.label} — click to change`}
                 onClick={() => update((q) => cycleGoalStatus(q, g.id))}
-                className={`shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-gray-400 ${status.cls} ${at(GOAL_CELL.status) ? "ring-2 ring-blue-600 ring-offset-1" : ""}`}
+                className={`mt-0.5 shrink-0 rounded-full outline-none coarse:mt-0 coarse:min-h-11 coarse:min-w-11 coarse:p-2 focus-visible:ring-2 focus-visible:ring-gray-400 ${status.cls} ${at(GOAL_CELL.status) ? "ring-2 ring-blue-600 ring-offset-1" : ""}`}
               >
                 <svg viewBox="0 0 20 20" className="size-6" aria-hidden="true">
                   {status.icon}
                 </svg>
               </button>
-              <input
+              <WrapInput
                 aria-label={`Goal ${i + 1} title`}
                 data-pos={`${rowBase + i}:${GOAL_CELL.title}`}
                 placeholder="Goal"
                 value={g.title}
                 onChange={(e) => update((q) => updateGoal(q, g.id, { title: e.target.value }))}
-                className={`${inlineInput} min-w-0 flex-1 text-lg ${done ? "text-gray-400 line-through" : ""} ${cursorCls(at(GOAL_CELL.title))}`}
+                className={`min-w-0 flex-1 text-lg ${done ? "text-gray-500 line-through" : ""} ${cursorCls(at(GOAL_CELL.title))}`}
               />
               <button
                 aria-label={`Delete goal ${i + 1}`}
                 onClick={() => update((q) => removeGoal(q, g.id))}
-                className={`${smallButton} shrink-0 text-gray-400 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100`}
+                className={`${smallButton} shrink-0 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100`}
               >
                 ✕
               </button>

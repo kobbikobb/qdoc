@@ -1,1 +1,4 @@
 @import "tailwindcss";
+
+/* Touch devices get 44px targets. */
+@custom-variant coarse (@media (pointer: coarse));

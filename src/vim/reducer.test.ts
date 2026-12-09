@@ -354,6 +354,15 @@ describe("command line and help", () => {
     expect(press(run(seeded(), ":"), ["ArrowUp"]).state.mode).toBe("command");
   });
 
+  test("`:export json` and `:import` emit effects; replace swaps data and clears history", () => {
+    expect(cmd(seeded(), "export json").effects).toEqual([{ type: "export-json" }]);
+    expect(cmd(seeded(), "import").effects).toEqual([{ type: "import" }]);
+    let s = run(run(seeded(), "x"), "i");
+    s = reduce(s, { type: "replace", data: emptyState() }).state;
+    expect(s).toMatchObject({ mode: "normal", past: [], future: [] });
+    expect(quarterOf(s).goals).toHaveLength(0);
+  });
+
   test(":help, :goal, :habit, empty and unknown commands", () => {
     expect(cmd(seeded(), "help").state.help).toBe(true);
     expect(quarterOf(cmd(seeded(), "goal").state).goals).toHaveLength(4);

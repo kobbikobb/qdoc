@@ -10,13 +10,30 @@ import {
 import { HABIT_CELL } from "../vim/cursor";
 import {
   cursorCls,
-  inlineInput,
   rowCls,
   Section,
   smallButton,
   type Focus,
+  WrapInput,
   type Update,
 } from "./Section";
+
+// Week numbers are also in every cell's aria-label, so the headers are decorative.
+function WeekHeader({ className = "" }: { className?: string }) {
+  return (
+    <>
+      {Array.from({ length: 13 }, (_, w) => (
+        <span
+          key={w}
+          aria-hidden="true"
+          className={`text-center font-sans text-xs text-gray-600 ${className}`}
+        >
+          W{w + 1}
+        </span>
+      ))}
+    </>
+  );
+}
 
 export function HabitsSection({
   quarter,
@@ -31,6 +48,12 @@ export function HabitsSection({
 }) {
   return (
     <Section title="Habits">
+      <div className="hidden items-center gap-4 lg:flex" aria-hidden="true">
+        <div className="w-96 shrink-0" />
+        <div className="grid flex-1 grid-cols-13 gap-1 pb-0.5 font-sans">
+          <WeekHeader />
+        </div>
+      </div>
       <ul className="flex flex-col gap-3">
         {quarter.habits.map((h, i) => {
           const at = (cell: number) => focused?.index === i && focused.cell === cell;
@@ -39,16 +62,16 @@ export function HabitsSection({
               key={h.id}
               className={`flex flex-col gap-2 rounded px-1 py-1 lg:flex-row lg:items-center lg:gap-4 ${rowCls(focused?.index === i)}`}
             >
-              <div className="flex items-center gap-3 lg:w-96 lg:shrink-0">
-                <input
+              <div className="flex items-start gap-3 lg:w-96 lg:shrink-0">
+                <WrapInput
                   aria-label={`Habit ${i + 1} name`}
                   data-pos={`${rowBase + i}:${HABIT_CELL.name}`}
                   placeholder="Habit"
                   value={h.name}
                   onChange={(e) => update((q) => updateHabit(q, h.id, { name: e.target.value }))}
-                  className={`${inlineInput} min-w-0 flex-1 text-lg ${cursorCls(at(HABIT_CELL.name))}`}
+                  className={`min-w-0 flex-1 text-lg ${cursorCls(at(HABIT_CELL.name))}`}
                 />
-                <label className="flex items-center gap-1 font-sans text-sm text-gray-500">
+                <label className="flex items-center gap-1 font-sans text-sm text-gray-600">
                   <select
                     aria-label={`Habit ${i + 1} weekly target`}
                     data-pos={`${rowBase + i}:${HABIT_CELL.target}`}
@@ -56,7 +79,7 @@ export function HabitsSection({
                     onChange={(e) =>
                       update((q) => updateHabit(q, h.id, { target: +e.target.value }))
                     }
-                    className={`rounded border border-gray-200 px-1 py-0.5 ${cursorCls(at(HABIT_CELL.target))}`}
+                    className={`rounded border border-gray-300 px-1 py-0.5 coarse:min-h-11 ${cursorCls(at(HABIT_CELL.target))}`}
                   >
                     {Array.from({ length: MAX_TARGET }, (_, n) => (
                       <option key={n + 1} value={n + 1}>
@@ -75,7 +98,8 @@ export function HabitsSection({
                 </button>
               </div>
               <div className="min-w-0 overflow-x-auto pb-1 lg:flex-1">
-                <div className="grid min-w-[26rem] grid-cols-13 gap-1 font-sans">
+                <div className="grid min-w-[26rem] grid-cols-13 gap-1 font-sans coarse:min-w-[40rem]">
+                  <WeekHeader className="lg:hidden" />
                   {h.weeks.map((count, w) => (
                     <button
                       key={w}
@@ -83,12 +107,12 @@ export function HabitsSection({
                       data-pos={`${rowBase + i}:${HABIT_CELL.weeks + w}`}
                       title={`Week ${w + 1}`}
                       onClick={() => update((q) => cycleWeek(q, h.id, w))}
-                      className={`h-8 rounded text-xs outline-none focus-visible:ring-2 focus-visible:ring-gray-400 ${
+                      className={`h-8 rounded text-xs coarse:h-11 outline-none focus-visible:ring-2 focus-visible:ring-gray-400 ${
                         isWeekMet(h, w)
-                          ? "bg-emerald-600 text-white"
+                          ? "bg-emerald-700 text-white"
                           : count > 0
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-gray-100 text-gray-400 hover:bg-gray-200"
+                            ? "border-2 border-amber-500 bg-amber-50 text-amber-900"
+                            : "bg-gray-100 text-gray-600 hover:bg-gray-200"
                       } ${at(HABIT_CELL.weeks + w) ? "ring-2 ring-blue-600 ring-offset-1" : ""}`}
                     >
                       {count}

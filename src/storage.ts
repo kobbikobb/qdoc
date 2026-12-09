@@ -15,7 +15,11 @@ export function loadTab(storage: Storage = localStorage): Tab {
 }
 
 export function saveTab(tab: Tab, storage: Storage = localStorage): void {
-  storage.setItem(TAB_KEY, tab);
+  try {
+    storage.setItem(TAB_KEY, tab);
+  } catch {
+    // The tab is a convenience; losing it is harmless.
+  }
 }
 
 export type State = { version: 3; quarters: Record<string, Quarter> };
@@ -75,12 +79,12 @@ function sanitizeQuarter(v: unknown): Quarter | null {
   };
 }
 
-export function loadState(storage: Storage = localStorage): State {
+// Parses and sanitizes a stored or imported state; null when it is not a qdoc state.
+export function parseState(raw: string): State | null {
   try {
-    const raw = storage.getItem(STORAGE_KEY);
-    const data: unknown = raw === null ? null : JSON.parse(raw);
-    if (!isObject(data) || ![1, 2, 3].includes(data.version as number)) return emptyState();
-    if (!isObject(data.quarters)) return emptyState();
+    const data: unknown = JSON.parse(raw);
+    if (!isObject(data) || ![1, 2, 3].includes(data.version as number)) return null;
+    if (!isObject(data.quarters)) return null;
     const state = emptyState();
     for (const [key, value] of Object.entries(data.quarters)) {
       const quarter = isQuarterKey(key)
@@ -90,10 +94,52 @@ export function loadState(storage: Storage = localStorage): State {
     }
     return state;
   } catch {
-    return emptyState();
+    return null;
   }
 }
 
-export function saveState(state: State, storage: Storage = localStorage): void {
-  storage.setItem(STORAGE_KEY, JSON.stringify(state));
+function read(storage: Storage, key: string): string | null {
+  try {
+    return storage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function loadState(storage: Storage = localStorage): State {
+  const raw = read(storage, STORAGE_KEY);
+  return (raw === null ? null : parseState(raw)) ?? emptyState();
+}
+
+export type Loaded = { state: State; notice: string };
+
+// Like loadState, but keeps a copy of unreadable data instead of letting it be overwritten.
+export function loadInitialState(storage: Storage = localStorage, now = Date.now()): Loaded {
+  const raw = read(storage, STORAGE_KEY);
+  if (raw === null) return { state: emptyState(), notice: "" };
+  const state = parseState(raw);
+  if (state) return { state, notice: "" };
+  const copy = `${STORAGE_KEY}:corrupt-${now}`;
+  try {
+    storage.setItem(copy, raw);
+    return {
+      state: emptyState(),
+      notice: `Saved data could not be read. A copy was kept under "${copy}".`,
+    };
+  } catch {
+    return {
+      state: emptyState(),
+      notice: "Saved data could not be read and no copy could be kept.",
+    };
+  }
+}
+
+// Returns false when the browser refuses the write (quota, private mode).
+export function saveState(state: State, storage: Storage = localStorage): boolean {
+  try {
+    storage.setItem(STORAGE_KEY, JSON.stringify(state));
+    return true;
+  } catch {
+    return false;
+  }
 }
