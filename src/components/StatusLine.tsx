@@ -16,7 +16,7 @@ export function StatusLine({ vim }: { vim: VimState }) {
       )}
       <span className="ml-auto flex gap-6">
         <span data-testid="pending">{vim.pending}</span>
-        <span data-testid="position">{describe(quarterOf(vim), vim.cursor)}</span>
+        <span data-testid="position">{describe(quarterOf(vim), vim.tab, vim.cursor)}</span>
         <span className="text-gray-400">? help</span>
       </span>
     </footer>

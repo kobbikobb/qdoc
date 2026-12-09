@@ -102,15 +102,7 @@ export function GoalsSection({
                 placeholder="Goal"
                 value={g.title}
                 onChange={(e) => update((q) => updateGoal(q, g.id, { title: e.target.value }))}
-                className={`${inlineInput} min-w-0 flex-[2] text-lg ${done ? "text-gray-400 line-through" : ""} ${cursorCls(at(GOAL_CELL.title))}`}
-              />
-              <input
-                aria-label={`Goal ${i + 1} target`}
-                data-pos={`${rowBase + i}:${GOAL_CELL.target}`}
-                placeholder="Target"
-                value={g.target}
-                onChange={(e) => update((q) => updateGoal(q, g.id, { target: e.target.value }))}
-                className={`${inlineInput} min-w-0 flex-1 text-base placeholder:text-gray-300 ${done ? "text-gray-400" : "text-gray-500"} ${cursorCls(at(GOAL_CELL.target))}`}
+                className={`${inlineInput} min-w-0 flex-1 text-lg ${done ? "text-gray-400 line-through" : ""} ${cursorCls(at(GOAL_CELL.title))}`}
               />
               <button
                 aria-label={`Delete goal ${i + 1}`}

@@ -16,10 +16,7 @@ export function quarterToMarkdown(key: QuarterKey, q: Quarter): string {
     out.push(`Goals: ${done}/${total} done, ${inProgress} in progress`, "");
   }
   for (const g of q.goals) {
-    const target = line(g.target);
-    out.push(
-      `- [${MARK[g.status]}] ${line(g.title) || "Untitled"}${target ? ` — target: ${target}` : ""}`,
-    );
+    out.push(`- [${MARK[g.status]}] ${line(g.title) || "Untitled"}`);
   }
   out.push("");
 

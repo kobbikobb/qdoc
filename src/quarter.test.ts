@@ -31,9 +31,9 @@ test("shifts across year boundaries and formats", () => {
 
 test("goal lifecycle: add, edit, cycle status, summary, remove", () => {
   let q = addGoal(emptyQuarter(), "g1");
-  expect(q.goals[0]).toEqual({ id: "g1", title: "", target: "", status: "not-started" });
-  q = updateGoal(q, "g1", { title: "Run", target: "10k" });
-  expect(q.goals[0]).toMatchObject({ title: "Run", target: "10k" });
+  expect(q.goals[0]).toEqual({ id: "g1", title: "", status: "not-started" });
+  q = updateGoal(q, "g1", { title: "Run" });
+  expect(q.goals[0]).toMatchObject({ title: "Run" });
   expect(updateGoal(q, "zzz", { title: "x" })).toEqual(q);
   q = addGoal(addGoal(q, "g2"), "g3");
   q = cycleGoalStatus(cycleGoalStatus(q, "g1"), "g2");

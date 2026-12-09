@@ -3,7 +3,7 @@ export const MAX_TARGET = 7;
 
 export const GOAL_STATUSES = ["not-started", "in-progress", "done"] as const;
 export type GoalStatus = (typeof GOAL_STATUSES)[number];
-export type Goal = { id: string; title: string; target: string; status: GoalStatus };
+export type Goal = { id: string; title: string; status: GoalStatus };
 export type Habit = { id: string; name: string; target: number; weeks: number[] };
 export type Quarter = {
   theme: string;
@@ -49,7 +49,7 @@ export function emptyQuarter(): Quarter {
 export function addGoal(q: Quarter, id: string): Quarter {
   return {
     ...q,
-    goals: [...q.goals, { id, title: "", target: "", status: "not-started" as const }],
+    goals: [...q.goals, { id, title: "", status: "not-started" as const }],
   };
 }
 

@@ -15,17 +15,17 @@ test("populates a quarter using only the keyboard", async () => {
   render(<App today={today} />);
   expect(mode()).toBe("-- NORMAL --");
 
-  await user.keyboard("iFocus{Escape}");
+  await user.keyboard("1iFocus{Escape}");
   expect(mode()).toBe("-- NORMAL --");
   expect(document.activeElement).toBe(document.body);
 
-  await user.keyboard("oRun{Escape}xx");
+  await user.keyboard("2oRun{Escape}xx");
   await user.keyboard("oRead{Escape}");
-  await user.keyboard("Go");
-  await user.keyboard("Gym{Escape}lll");
-  expect(screen.getByTestId("position").textContent).toBe("Habit 1/1 · cell 4/15");
+  expect(screen.getByTestId("position").textContent).toBe("Goals · row 2/2 · cell 2/2");
+  await user.keyboard("3oGym{Escape}lll");
+  expect(screen.getByTestId("position").textContent).toBe("Habits · row 1/1 · cell 4/15");
   await user.keyboard("xx");
-  await user.keyboard("Gkiwin{Escape}");
+  await user.keyboard("4Gkiwin{Escape}");
 
   expect(saved()).toMatchObject({ theme: "Focus", wins: "win" });
   expect(saved().goals).toMatchObject([
@@ -39,12 +39,12 @@ test("populates a quarter using only the keyboard", async () => {
 test("typing in INSERT never triggers commands; pending and help are shown", async () => {
   const user = userEvent.setup();
   render(<App today={today} />);
-  await user.keyboard("i");
+  await user.keyboard("1i");
   expect(mode()).toBe("-- INSERT --");
   await user.keyboard("jjdd??:");
   expect((screen.getByLabelText("Theme") as HTMLInputElement).value).toBe("jjdd??:");
-  await user.keyboard("{Escape}3d");
-  expect(screen.getByTestId("pending").textContent).toBe("3d");
+  await user.keyboard("{Escape}5d");
+  expect(screen.getByTestId("pending").textContent).toBe("5d");
   await user.keyboard("{Escape}?");
   expect(screen.getByRole("dialog", { name: "Keyboard help" })).toBeTruthy();
   await user.keyboard("{Escape}");
@@ -54,13 +54,14 @@ test("typing in INSERT never triggers commands; pending and help are shown", asy
 test("Ctrl/Alt+Arrow types through fields without leaving INSERT", async () => {
   const user = userEvent.setup();
   render(<App today={today} />);
-  await user.keyboard("iT{Escape}oGoal{Alt>}{ArrowRight}{/Alt}");
-  expect(document.activeElement).toBe(screen.getByLabelText("Goal 1 target"));
-  await user.keyboard("10k{Control>}{ArrowDown}{/Control}W");
+  await user.keyboard("oGoal{Alt>}{ArrowDown}{/Alt}");
+  expect(document.activeElement).toBe(screen.getByLabelText("Goal 1 title"));
+  await user.keyboard("{Control>}j{/Control}{Control>}j{/Control}");
+  expect(document.activeElement).toBe(screen.getByLabelText("Goal 1 title"));
+  await user.keyboard("!{Escape}o{Control>}k{/Control}ab");
   expect(mode()).toBe("-- INSERT --");
-  expect(saved()).toMatchObject({ theme: "T", wins: "W" });
-  expect(saved().goals[0]).toMatchObject({ title: "Goal", target: "10k" });
-  await user.keyboard("{Control>}{ArrowUp}{/Control}");
+  expect(saved().goals[0].title).toBe("Goal!ab");
+  await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
   expect(document.activeElement).toBe(screen.getByLabelText("Goal 1 title"));
 });
 
@@ -72,6 +73,7 @@ test("quarter switching, undo and the export command", async () => {
   render(<App today={today} />);
   await user.keyboard("gt");
   expect(screen.getByText("Q2 2027")).toBeTruthy();
+  expect(screen.getByRole("tab", { name: /Goals/ }).getAttribute("aria-selected")).toBe("true");
   await user.keyboard("T");
   expect(screen.getByText("Q1 2027")).toBeTruthy();
   await user.keyboard("o{Escape}dd");
@@ -99,8 +101,27 @@ test("leaves browser shortcuts and native control activation alone", async () =>
 test("clicking a text field enters INSERT and clicking elsewhere returns to NORMAL", async () => {
   const user = userEvent.setup();
   render(<App today={today} />);
+  await user.keyboard("1");
   await user.click(screen.getByLabelText("Theme"));
   expect(mode()).toBe("-- INSERT --");
   await user.click(screen.getByRole("button", { name: "Next quarter" }));
   expect(mode()).toBe("-- NORMAL --");
+});
+
+test("tab keys: 1-4 and ]] [[ switch tabs, counts keep extending", async () => {
+  const user = userEvent.setup();
+  render(<App today={today} />);
+  const selected = () => screen.getByRole("tab", { selected: true }).textContent;
+  await user.keyboard("4");
+  expect(selected()).toBe("4Review");
+  await user.keyboard("[[[[");
+  expect(selected()).toBe("3Habits");
+  await user.keyboard("]]]]");
+  expect(selected()).toBe("4Review");
+  await user.keyboard("51");
+  expect(screen.getByTestId("pending").textContent).toBe("51");
+  expect(selected()).toBe("4Review");
+  await user.keyboard("{Escape}1");
+  expect(selected()).toBe("1Theme");
+  expect(screen.getByTestId("position").textContent).toBe("Theme · row 1/1");
 });
