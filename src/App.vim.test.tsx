@@ -51,6 +51,19 @@ test("typing in INSERT never triggers commands; pending and help are shown", asy
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
+test("Ctrl/Alt+Arrow types through fields without leaving INSERT", async () => {
+  const user = userEvent.setup();
+  render(<App today={today} />);
+  await user.keyboard("iT{Escape}oGoal{Alt>}{ArrowRight}{/Alt}");
+  expect(document.activeElement).toBe(screen.getByLabelText("Goal 1 percent"));
+  await user.keyboard("55{Control>}{ArrowDown}{/Control}W");
+  expect(mode()).toBe("-- INSERT --");
+  expect(saved()).toMatchObject({ theme: "T", wins: "W" });
+  expect(saved().goals[0]).toMatchObject({ title: "Goal", progress: 55 });
+  await user.keyboard("{Control>}{ArrowUp}{/Control}");
+  expect(document.activeElement).toBe(screen.getByLabelText("Goal 1 title"));
+});
+
 test("quarter switching, undo and the export command", async () => {
   URL.createObjectURL = vi.fn(() => "blob:x");
   URL.revokeObjectURL = vi.fn();

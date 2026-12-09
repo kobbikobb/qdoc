@@ -16,6 +16,7 @@ import {
   cellCount,
   clampCursor,
   HABIT_CELL,
+  isEditableCell,
   isTextCell,
   locate,
   rowIndex,
@@ -145,7 +146,11 @@ export function reduce(s: VimState, action: Action): Result {
   }
 }
 
+const ARROW_NAV = /^(ctrl|alt)-Arrow(Up|Down|Left|Right)$/;
+
 function onKey(s: VimState, key: string, id: string): Result {
+  const nav = ARROW_NAV.exec(key);
+  if (nav) return s.mode === "insert" ? insertMove(s, nav[2]) : result(s, false);
   if (s.mode === "insert") {
     if (key === "Escape" || key === "ctrl-[") return result(leaveInsert(s));
     return result(s, false);
@@ -255,6 +260,35 @@ function onPrefixed(s: VimState, prefix: string, key: string, n: number | undefi
   if (prefix === "c" && key === "c") return startInsert(s);
   if (prefix === "d" && key === "d") return result(deleteRow(s));
   return result(s);
+}
+
+// Ctrl/Alt+Arrow in INSERT: save the field, move to the next editable one and stay in INSERT.
+function insertMove(s: VimState, dir: string): Result {
+  const q = quarterOf(s);
+  const rows = rowsOf(q);
+  const step = dir === "Down" || dir === "Right" ? 1 : -1;
+  let target: Cursor | null = null;
+  if (dir === "Left" || dir === "Right") {
+    const kind = rows[s.cursor.row].kind;
+    for (let c = s.cursor.cell + step; c >= 0 && c < cellCount(kind); c += step) {
+      if (isEditableCell(kind, c)) {
+        target = { row: s.cursor.row, cell: c };
+        break;
+      }
+    }
+  } else {
+    for (let r = s.cursor.row + step; r >= 0 && r < rows.length; r += step) {
+      const c = [...Array(cellCount(rows[r].kind)).keys()].find((c) =>
+        isEditableCell(rows[r].kind, c),
+      );
+      if (c !== undefined) {
+        target = { row: r, cell: c };
+        break;
+      }
+    }
+  }
+  if (!target) return result(s, false);
+  return result(enterInsert({ ...leaveInsert(s), cursor: target }));
 }
 
 const moveTo = (s: VimState, c: Cursor): VimState => ({

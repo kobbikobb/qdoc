@@ -108,7 +108,7 @@ describe("editing", () => {
       expect(esc(s).mode).toBe("normal");
       expect(press(s, ["ctrl-["]).state.mode).toBe("normal");
     }
-    const s = run(seeded(), "jl");
+    const s = run(seeded(), "jll");
     expect(run(s, "i").mode).toBe("normal");
     expect(run(s, "i").message).toMatch(/text/);
   });
@@ -167,6 +167,56 @@ describe("editing", () => {
 
   test("an INSERT without changes leaves history alone", () => {
     expect(esc(run(seeded(), "i")).past).toHaveLength(0);
+  });
+});
+
+describe("INSERT navigation (Ctrl/Alt+Arrow)", () => {
+  const nav = (s: VimState, ...keys: string[]) => press(s, keys).state;
+
+  test("Down/Up move between rows and stay in INSERT on the first field", () => {
+    let s = nav(run(seeded(), "i"), "ctrl-ArrowDown");
+    expect(s).toMatchObject({ mode: "insert", cursor: { row: 1, cell: 0 } });
+    s = nav(s, "alt-ArrowDown", "alt-ArrowDown", "alt-ArrowDown");
+    expect(s.cursor).toEqual({ row: 4, cell: 0 });
+    s = nav(s, "ctrl-ArrowUp");
+    expect(s.cursor).toEqual({ row: 3, cell: 0 });
+    const last = nav(run(seeded(), "Gi"), "ctrl-ArrowDown");
+    expect(last.cursor.row).toBe(7);
+  });
+
+  test("Left/Right move between editable fields only", () => {
+    let s = run(seeded(), "ji");
+    s = nav(s, "ctrl-ArrowRight");
+    expect(s.cursor).toEqual({ row: 1, cell: 1 });
+    expect(nav(s, "ctrl-ArrowRight").cursor.cell).toBe(1); // done checkbox is not editable
+    expect(nav(s, "alt-ArrowLeft").cursor.cell).toBe(0);
+    s = run(seeded(), "4ji");
+    expect(nav(s, "alt-ArrowRight")).toMatchObject({ mode: "insert", cursor: { cell: 1 } });
+  });
+
+  test("no target means no-op and the key is left to the browser", () => {
+    const s = run(seeded(), "i");
+    for (const k of ["ctrl-ArrowUp", "alt-ArrowLeft"]) {
+      const r = reduce(s, { type: "key", key: k, id: "x" });
+      expect(r.handled).toBe(false);
+      expect(r.state).toBe(s);
+    }
+    expect(
+      reduce(run(seeded(), "j"), { type: "key", key: "ctrl-ArrowDown", id: "x" }).handled,
+    ).toBe(false);
+  });
+
+  test("moving saves the edit as exactly one undo step and keeps INSERT", () => {
+    let s = run(seeded(), "i");
+    s = reduce(s, { type: "update", fn: (q) => ({ ...q, theme: "a" }) }).state;
+    s = nav(s, "ctrl-ArrowDown");
+    expect(s.mode).toBe("insert");
+    expect(s.past).toHaveLength(1);
+    s = reduce(s, { type: "update", fn: (q) => ({ ...q, wins: "w" }) }).state;
+    s = esc(nav(s, "ctrl-ArrowDown"));
+    expect(s.past).toHaveLength(2);
+    expect(quarterOf(run(s, "u")).wins).toBe("");
+    expect(quarterOf(run(s, "u")).theme).toBe("a");
   });
 });
 
@@ -312,6 +362,11 @@ describe("eventToKey", () => {
     expect(eventToKey({ key: "c", ctrlKey: true })).toBeNull();
     expect(eventToKey({ key: "r", metaKey: true })).toBeNull();
     expect(eventToKey({ key: "d", altKey: true })).toBeNull();
+    expect(eventToKey({ key: "ArrowDown", ctrlKey: true })).toBe("ctrl-ArrowDown");
+    expect(eventToKey({ key: "ArrowLeft", altKey: true })).toBe("alt-ArrowLeft");
+    expect(eventToKey({ key: "ArrowLeft", altKey: true, shiftKey: true })).toBeNull();
+    expect(eventToKey({ key: "ArrowLeft", ctrlKey: true, altKey: true })).toBeNull();
+    expect(eventToKey({ key: "ArrowLeft", metaKey: true })).toBeNull();
     expect(eventToKey({ key: "Tab" })).toBeNull();
     expect(eventToKey({ key: "Shift" })).toBeNull();
   });

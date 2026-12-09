@@ -18,7 +18,11 @@ const NAMED = new Set([
 
 // Normalises a keyboard event to a key name, or null when it must be left to the browser/OS.
 export function eventToKey(e: KeyLike): string | null {
-  if (e.metaKey || e.altKey) return null;
+  if (e.metaKey) return null;
+  if (e.key.startsWith("Arrow") && e.ctrlKey !== e.altKey) {
+    return e.shiftKey ? null : `${e.ctrlKey ? "ctrl" : "alt"}-${e.key}`;
+  }
+  if (e.altKey) return null;
   if (e.ctrlKey) {
     if (e.shiftKey) return null;
     if (e.key === "r") return "ctrl-r";

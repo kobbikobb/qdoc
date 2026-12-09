@@ -18,7 +18,7 @@ test("fill in a quarter, persist across reload, download markdown", async ({ pag
   await expect(page.getByLabel("Theme", { exact: true })).toHaveValue("Deep work");
   await expect(page.getByLabel("Goal 1 title")).toHaveValue("Run a marathon");
   await expect(page.getByLabel("Goal 1 done")).toBeChecked();
-  await expect(page.getByText("100%")).toBeVisible();
+  await expect(page.getByLabel("Goal 1 percent")).toHaveValue("100");
   await expect(page.getByLabel("Habit 1 name")).toHaveValue("Gym");
   await expect(page.getByRole("button", { name: "Habit 1 week 1: 1 of 3" })).toBeVisible();
 
