@@ -2,23 +2,70 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
-import { loadDoc } from "./storage";
+import { loadState } from "./storage";
+
+const today = new Date(2027, 1, 10);
+const saved = () => loadState().quarters["2027-Q1"];
 
 beforeEach(() => localStorage.clear());
 
-test("typing updates and persists the document", async () => {
-  render(<App />);
-  const doc = screen.getByLabelText("Document");
-  await userEvent.clear(doc);
-  await userEvent.type(doc, "hello");
-  expect(loadDoc()).toBe("hello");
+test("defaults to the current quarter and edits theme and review", async () => {
+  render(<App today={today} />);
+  expect(screen.getByText("Q1 2027")).toBeTruthy();
+  await userEvent.type(screen.getByLabelText("Theme"), "Focus");
+  await userEvent.type(screen.getByLabelText("Wins"), "W");
+  await userEvent.type(screen.getByLabelText("Lessons"), "L");
+  expect(saved()).toMatchObject({ theme: "Focus", wins: "W", lessons: "L" });
 });
 
-test("download button exports the document as qdoc.md", async () => {
+test("adds, edits, completes and deletes a goal", async () => {
+  render(<App today={today} />);
+  await userEvent.click(screen.getByRole("button", { name: "+ Add goal" }));
+  await userEvent.type(screen.getByLabelText("Goal 1 title"), "Run");
+  const progress = screen.getByLabelText("Goal 1 progress");
+  await userEvent.click(progress);
+  const { fireEvent } = await import("@testing-library/react");
+  fireEvent.change(progress, { target: { value: "40" } });
+  expect(saved().goals[0]).toMatchObject({ title: "Run", progress: 40, done: false });
+  await userEvent.click(screen.getByLabelText("Goal 1 done"));
+  expect(saved().goals[0]).toMatchObject({ progress: 100, done: true });
+  expect(screen.getByLabelText("Goals done").textContent).toBe("1/1 done");
+  await userEvent.click(screen.getByLabelText("Delete goal 1"));
+  expect(saved().goals).toEqual([]);
+});
+
+test("adds a habit, ticks weeks, changes target and deletes", async () => {
+  render(<App today={today} />);
+  await userEvent.click(screen.getByRole("button", { name: "+ Add habit" }));
+  await userEvent.type(screen.getByLabelText("Habit 1 name"), "Gym");
+  const week = () => screen.getByRole("button", { name: /Habit 1 week 2:/ });
+  await userEvent.click(week());
+  expect(week().getAttribute("aria-label")).toBe("Habit 1 week 2: 1 of 3");
+  await userEvent.selectOptions(screen.getByLabelText("Habit 1 weekly target"), "1");
+  expect(saved().habits[0]).toMatchObject({ name: "Gym", target: 1 });
+  expect(saved().habits[0].weeks[1]).toBe(1);
+  await userEvent.click(screen.getByLabelText("Delete habit 1"));
+  expect(saved().habits).toEqual([]);
+});
+
+test("switches quarters independently and returns to today", async () => {
+  render(<App today={today} />);
+  await userEvent.type(screen.getByLabelText("Theme"), "Now");
+  await userEvent.click(screen.getByRole("button", { name: "Next quarter" }));
+  expect(screen.getByText("Q2 2027")).toBeTruthy();
+  expect((screen.getByLabelText("Theme") as HTMLInputElement).value).toBe("");
+  await userEvent.click(screen.getByRole("button", { name: "Previous quarter" }));
+  await userEvent.click(screen.getByRole("button", { name: "Previous quarter" }));
+  expect(screen.getByText("Q4 2026")).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Today" }));
+  expect((screen.getByLabelText("Theme") as HTMLInputElement).value).toBe("Now");
+});
+
+test("download exports the current quarter as qdoc.md", async () => {
   URL.createObjectURL = vi.fn(() => "blob:x");
   URL.revokeObjectURL = vi.fn();
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-  render(<App />);
+  render(<App today={today} />);
   await userEvent.click(screen.getByRole("button", { name: "Download .md" }));
   expect(click).toHaveBeenCalledOnce();
   expect(URL.createObjectURL).toHaveBeenCalledOnce();
