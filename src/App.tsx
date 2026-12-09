@@ -28,6 +28,11 @@ const isTextField = (el: Element | null): el is HTMLInputElement | HTMLTextAreaE
   el instanceof HTMLTextAreaElement ||
   (el instanceof HTMLInputElement && !["checkbox", "range"].includes(el.type));
 
+const isEditable = (
+  el: Element | null,
+): el is HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement =>
+  isTextField(el) || el instanceof HTMLSelectElement;
+
 const isInteractive = (el: Element | null) =>
   el instanceof HTMLButtonElement ||
   el instanceof HTMLSelectElement ||
@@ -71,12 +76,15 @@ export function App({ today = new Date() }: { today?: Date }) {
 
   useEffect(() => {
     const el = document.querySelector<HTMLElement>(`[data-pos="${cursor.row}:${cursor.cell}"]`);
-    if (mode === "insert" && isTextField(el)) {
+    if (mode === "insert" && isEditable(el)) {
       if (document.activeElement !== el) {
         el.focus();
-        el.setSelectionRange(el.value.length, el.value.length);
+        if (el instanceof HTMLInputElement && el.type === "number") el.select();
+        else if (!(el instanceof HTMLSelectElement)) {
+          el.setSelectionRange(el.value.length, el.value.length);
+        }
       }
-    } else if (mode !== "insert" && isTextField(document.activeElement)) {
+    } else if (mode !== "insert" && isEditable(document.activeElement)) {
       document.activeElement.blur();
     }
     el?.scrollIntoView?.({ block: "nearest" });
@@ -86,10 +94,12 @@ export function App({ today = new Date() }: { today?: Date }) {
     const el = (e.target as Element).closest("[data-pos]");
     if (!el) return;
     const [row, cell] = el.getAttribute("data-pos")!.split(":").map(Number);
-    dispatch({ type: "focus", row, cell, text: isTextField(el) });
+    dispatch({ type: "focus", row, cell, text: isEditable(el) });
   };
   const onBlur = (e: FocusEvent) => {
-    if (isTextField(e.target as Element)) dispatch({ type: "blur" });
+    // Moving between fields is handled by the focus event of the next field.
+    if (e.relatedTarget instanceof Element && e.relatedTarget.closest("[data-pos]")) return;
+    if (isEditable(e.target as Element)) dispatch({ type: "blur" });
   };
 
   const loc = locate(quarter, cursor);

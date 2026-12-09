@@ -52,13 +52,24 @@ export function GoalsSection({
                 min={0}
                 max={100}
                 aria-label={`Goal ${i + 1} progress`}
-                data-pos={`${rowBase + i}:${GOAL_CELL.progress}`}
                 value={g.progress}
                 onChange={(e) => update((q) => updateGoal(q, g.id, { progress: +e.target.value }))}
-                className={`w-40 accent-gray-900 sm:w-56 lg:w-80 ${cursorCls(at(GOAL_CELL.progress))}`}
+                className="w-40 accent-gray-900 sm:w-56 lg:w-80"
               />
-              <span className="w-10 text-right font-sans text-sm text-gray-500 tabular-nums">
-                {g.progress}%
+              <span className="flex items-center gap-0.5 font-sans text-sm text-gray-500">
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  aria-label={`Goal ${i + 1} percent`}
+                  data-pos={`${rowBase + i}:${GOAL_CELL.progress}`}
+                  value={g.progress}
+                  onChange={(e) =>
+                    update((q) => updateGoal(q, g.id, { progress: +e.target.value }))
+                  }
+                  className={`${inlineInput} w-14 text-right tabular-nums ${cursorCls(at(GOAL_CELL.progress))}`}
+                />
+                %
               </span>
               <input
                 type="checkbox"

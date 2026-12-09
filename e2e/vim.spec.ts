@@ -85,3 +85,51 @@ test("help overlay, quarter switching and no horizontal overflow", async ({ page
   );
   expect(overflow).toBe(false);
 });
+
+test("type through the document with Ctrl/Alt+Arrow without leaving INSERT", async ({ page }) => {
+  await page.goto("/");
+  const mode = page.getByTestId("mode");
+  await expect(mode).toHaveText("-- NORMAL --");
+  const kb = page.keyboard;
+
+  await kb.type("o");
+  await kb.press("Escape");
+  await kb.type("o");
+  await kb.press("Escape");
+  await kb.type("Go");
+
+  await kb.press("Escape");
+  await kb.type("gg");
+
+  await kb.type("i");
+  await kb.type("Deep work");
+  await kb.press("Control+ArrowDown");
+  await kb.type("Run a marathon");
+  await kb.press("Alt+ArrowRight");
+  await kb.type("40");
+  await kb.press("Control+ArrowDown");
+  await kb.type("Write a book");
+  await kb.press("Alt+ArrowDown");
+  await kb.type("Gym");
+  await kb.press("Control+ArrowRight");
+  await kb.type("5");
+  await kb.press("Alt+ArrowDown");
+  await kb.type("Shipped");
+  await kb.press("Alt+ArrowDown");
+  await kb.type("Learned");
+  await expect(mode).toHaveText("-- INSERT --");
+  await kb.press("Control+ArrowUp");
+  await kb.type(" it");
+  await kb.press("Escape");
+  await expect(mode).toHaveText("-- NORMAL --");
+
+  await page.reload();
+  await expect(page.getByLabel("Theme", { exact: true })).toHaveValue("Deep work");
+  await expect(page.getByLabel("Goal 1 title")).toHaveValue("Run a marathon");
+  await expect(page.getByLabel("Goal 1 percent")).toHaveValue("40");
+  await expect(page.getByLabel("Goal 2 title")).toHaveValue("Write a book");
+  await expect(page.getByLabel("Habit 1 name")).toHaveValue("Gym");
+  await expect(page.getByLabel("Habit 1 weekly target")).toHaveValue("5");
+  await expect(page.getByLabel("Wins")).toHaveValue("Shipped it");
+  await expect(page.getByLabel("Lessons")).toHaveValue("Learned");
+});

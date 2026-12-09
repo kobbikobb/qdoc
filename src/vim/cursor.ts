@@ -53,8 +53,13 @@ export function sectionStarts(q: Quarter): number[] {
   return starts;
 }
 
+// Text field (cell 0), goal progress number input and habit target select.
+export function isEditableCell(kind: RowKind, cell: number): boolean {
+  return cell === 0 || (cell === 1 && (kind === "goal" || kind === "habit"));
+}
+
 export function isTextCell(loc: Location): boolean {
-  return loc.cell === 0;
+  return isEditableCell(loc.kind, loc.cell);
 }
 
 export function describe(q: Quarter, c: Cursor): string {
