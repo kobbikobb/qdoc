@@ -23,7 +23,7 @@ function seeded(goals = 3, habits = 2): VimState {
   let q = emptyQuarter();
   for (let i = 0; i < goals; i++) q = addGoal(q, `g${i}`);
   for (let i = 0; i < habits; i++) q = addHabit(q, `h${i}`);
-  return initVim({ version: 1, quarters: { "2027-Q1": q } }, "2027-Q1");
+  return initVim({ version: 2, quarters: { "2027-Q1": q } }, "2027-Q1");
 }
 const goal = (s: VimState, i: number) => quarterOf(s).goals[i];
 const habit = (s: VimState, i: number) => quarterOf(s).habits[i];
@@ -188,7 +188,7 @@ describe("INSERT navigation (Ctrl/Alt+Arrow)", () => {
     let s = run(seeded(), "ji");
     s = nav(s, "ctrl-ArrowRight");
     expect(s.cursor).toEqual({ row: 1, cell: 1 });
-    expect(nav(s, "ctrl-ArrowRight").cursor.cell).toBe(1); // done checkbox is not editable
+    expect(nav(s, "ctrl-ArrowRight").cursor.cell).toBe(1); // status button is not editable
     expect(nav(s, "alt-ArrowLeft").cursor.cell).toBe(0);
     s = run(seeded(), "4ji");
     expect(nav(s, "alt-ArrowRight")).toMatchObject({ mode: "insert", cursor: { cell: 1 } });
@@ -221,13 +221,15 @@ describe("INSERT navigation (Ctrl/Alt+Arrow)", () => {
 });
 
 describe("actions", () => {
-  test("x and Space toggle goal done from any cell; Enter on a non-text cell too", () => {
+  test("x and Space cycle goal status from any cell; counts and Enter on the status cell too", () => {
     let s = run(seeded(), "jx");
-    expect(goal(s, 0)).toMatchObject({ done: true, progress: 100 });
+    expect(goal(s, 0).status).toBe("in-progress");
     s = run(s, " ");
-    expect(goal(s, 0).done).toBe(false);
+    expect(goal(s, 0).status).toBe("done");
+    expect(goal(run(s, "x"), 0).status).toBe("not-started");
+    expect(goal(run(s, "2x"), 0).status).toBe("in-progress");
     s = press(run(s, "ll"), ["Enter"]).state;
-    expect(goal(s, 0).done).toBe(true);
+    expect(goal(s, 0).status).toBe("not-started");
   });
 
   test("x cycles habit week cells, honours counts and wraps at the target", () => {
@@ -241,16 +243,11 @@ describe("actions", () => {
     expect(run(seeded(), "x").message).toMatch(/Nothing/);
   });
 
-  test("+ and - change goal progress by 10 with counts and clamping", () => {
-    let s = run(seeded(), "j+");
-    expect(goal(s, 0).progress).toBe(10);
-    s = run(s, "3+");
-    expect(goal(s, 0).progress).toBe(40);
-    s = run(s, "-");
-    expect(goal(s, 0).progress).toBe(30);
-    expect(goal(run(s, "99+"), 0).progress).toBe(100);
-    expect(goal(run(s, "99-"), 0).progress).toBe(0);
-    expect(run(seeded(), "+").message).toMatch(/Nothing/);
+  test("+ and - do nothing on goals", () => {
+    const s = run(seeded(), "j+");
+    expect(s.message).toMatch(/Nothing/);
+    expect(goal(s, 0)).toEqual(goal(seeded(), 0));
+    expect(run(seeded(), "-").message).toMatch(/Nothing/);
   });
 
   test("+ and - change the habit target 1..7 and clamp weeks", () => {
@@ -271,19 +268,19 @@ describe("actions", () => {
 
 describe("undo/redo", () => {
   test("counts, bounded history, redo cleared by new edits", () => {
-    let s = run(seeded(), "j+++");
-    expect(goal(s, 0).progress).toBe(30);
+    let s = run(seeded(), "jxx");
+    expect(goal(s, 0).status).toBe("done");
     s = run(s, "2u");
-    expect(goal(s, 0).progress).toBe(10);
+    expect(goal(s, 0).status).toBe("not-started");
     s = press(s, ["ctrl-r"]).state;
-    expect(goal(s, 0).progress).toBe(20);
-    s = run(s, "+");
+    expect(goal(s, 0).status).toBe("in-progress");
+    s = run(s, "x");
     expect(s.future).toHaveLength(0);
     expect(run(run(s, "9u"), "u").message).toMatch(/oldest/);
     expect(press(s, ["ctrl-r"]).state.message).toMatch(/newest/);
 
     let big = run(seeded(), "j");
-    for (let i = 0; i < 130; i++) big = run(big, "+");
+    for (let i = 0; i < 130; i++) big = run(big, "x");
     expect(big.past).toHaveLength(100);
   });
 

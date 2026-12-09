@@ -29,8 +29,8 @@ export const HELP: HelpGroup[] = [
   {
     title: "Act",
     keys: [
-      ["x  Space", "toggle goal done / cycle habit week"],
-      ["+ / -", "goal progress ±10, habit target ±1"],
+      ["x  Space", "cycle goal status / habit week"],
+      ["+ / -", "habit weekly target ±1"],
     ],
   },
   {

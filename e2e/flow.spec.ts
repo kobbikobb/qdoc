@@ -7,8 +7,9 @@ test("fill in a quarter, persist across reload, download markdown", async ({ pag
 
   await page.getByRole("button", { name: "+ Add goal" }).click();
   await page.getByLabel("Goal 1 title").fill("Run a marathon");
-  await page.getByLabel("Goal 1 progress").fill("40");
-  await page.getByLabel("Goal 1 done").check();
+  await page.getByLabel("Goal 1 target").fill("42k");
+  await page.getByRole("button", { name: "Goal 1 status: Not started" }).click();
+  await page.getByRole("button", { name: "Goal 1 status: In progress" }).click();
 
   await page.getByRole("button", { name: "+ Add habit" }).click();
   await page.getByLabel("Habit 1 name").fill("Gym");
@@ -17,8 +18,8 @@ test("fill in a quarter, persist across reload, download markdown", async ({ pag
   await page.reload();
   await expect(page.getByLabel("Theme", { exact: true })).toHaveValue("Deep work");
   await expect(page.getByLabel("Goal 1 title")).toHaveValue("Run a marathon");
-  await expect(page.getByLabel("Goal 1 done")).toBeChecked();
-  await expect(page.getByLabel("Goal 1 percent")).toHaveValue("100");
+  await expect(page.getByLabel("Goal 1 target")).toHaveValue("42k");
+  await expect(page.getByRole("button", { name: "Goal 1 status: Done" })).toBeVisible();
   await expect(page.getByLabel("Habit 1 name")).toHaveValue("Gym");
   await expect(page.getByRole("button", { name: "Habit 1 week 1: 1 of 3" })).toBeVisible();
 
@@ -27,6 +28,6 @@ test("fill in a quarter, persist across reload, download markdown", async ({ pag
   const file = await download;
   expect(file.suggestedFilename()).toBe("qdoc.md");
   const md = await readFile((await file.path())!, "utf8");
-  expect(md).toContain("- [x] Run a marathon (100%)");
+  expect(md).toContain("- [x] Run a marathon — target: 42k");
   expect(md).toContain("| Gym | 3 | 1 |");
 });

@@ -79,8 +79,7 @@ export function App({ today = new Date() }: { today?: Date }) {
     if (mode === "insert" && isEditable(el)) {
       if (document.activeElement !== el) {
         el.focus();
-        if (el instanceof HTMLInputElement && el.type === "number") el.select();
-        else if (!(el instanceof HTMLSelectElement)) {
+        if (!(el instanceof HTMLSelectElement)) {
           el.setSelectionRange(el.value.length, el.value.length);
         }
       }

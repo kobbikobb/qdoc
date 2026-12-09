@@ -5,7 +5,7 @@ export type Row = { kind: RowKind; index: number };
 export type Cursor = { row: number; cell: number };
 export type Location = Row & { cell: number };
 
-export const GOAL_CELL = { title: 0, progress: 1, done: 2 } as const;
+export const GOAL_CELL = { title: 0, target: 1, status: 2 } as const;
 export const HABIT_CELL = { name: 0, target: 1, weeks: 2 } as const;
 
 // Document order: theme, goals, habits, wins, lessons.
@@ -53,7 +53,7 @@ export function sectionStarts(q: Quarter): number[] {
   return starts;
 }
 
-// Text field (cell 0), goal progress number input and habit target select.
+// Text field (cell 0), goal target field and habit target select.
 export function isEditableCell(kind: RowKind, cell: number): boolean {
   return cell === 0 || (cell === 1 && (kind === "goal" || kind === "habit"));
 }

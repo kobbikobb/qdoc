@@ -10,7 +10,7 @@ test("empty when nothing stored", () => {
 
 test("round-trips state", () => {
   const q = addHabit(addGoal({ ...emptyQuarter(), theme: "Focus" }, "g"), "h");
-  const state = { version: 1 as const, quarters: { "2027-Q1": q } };
+  const state = { version: 2 as const, quarters: { "2027-Q1": q } };
   saveState(state);
   expect(loadState()).toEqual(state);
 });
@@ -18,8 +18,9 @@ test("round-trips state", () => {
 test.each([
   ["invalid json", "{nope"],
   ["json null", "null"],
-  ["wrong version", JSON.stringify({ version: 2, quarters: {} })],
-  ["bad quarters", JSON.stringify({ version: 1, quarters: [] })],
+  ["wrong version", JSON.stringify({ version: 3, quarters: {} })],
+  ["bad quarters", JSON.stringify({ version: 2, quarters: [] })],
+  ["bad v1 quarters", JSON.stringify({ version: 1, quarters: [] })],
 ])("falls back to empty on %s", (_, raw) => {
   localStorage.setItem(STORAGE_KEY, raw);
   expect(loadState()).toEqual(emptyState());
@@ -29,13 +30,18 @@ test("sanitizes malformed quarters, goals and habits", () => {
   localStorage.setItem(
     STORAGE_KEY,
     JSON.stringify({
-      version: 1,
+      version: 2,
       quarters: {
         "bad-key": { theme: "x" },
         "2027-Q2": "nope",
         "2027-Q1": {
           theme: 5,
-          goals: [{ id: "a", title: "ok", progress: 900, done: true }, { title: "no id" }, 3],
+          goals: [
+            { id: "a", title: "ok", target: "5k", status: "done" },
+            { id: "b", status: "weird", target: 4 },
+            { title: "no id" },
+            3,
+          ],
           habits: [{ id: "h", name: "n", target: 50, weeks: [1, "x", 99] }, { name: "no id" }],
           wins: "w",
         },
@@ -46,7 +52,10 @@ test("sanitizes malformed quarters, goals and habits", () => {
   expect(Object.keys(q)).toEqual(["2027-Q1"]);
   expect(q["2027-Q1"].theme).toBe("");
   expect(q["2027-Q1"].wins).toBe("w");
-  expect(q["2027-Q1"].goals).toEqual([{ id: "a", title: "ok", progress: 100, done: true }]);
+  expect(q["2027-Q1"].goals).toEqual([
+    { id: "a", title: "ok", target: "5k", status: "done" },
+    { id: "b", title: "", target: "", status: "not-started" },
+  ]);
   expect(q["2027-Q1"].habits).toHaveLength(1);
   expect(q["2027-Q1"].habits[0].target).toBe(7);
   expect(q["2027-Q1"].habits[0].weeks).toEqual([1, 0, 7, ...Array(10).fill(0)]);
@@ -56,11 +65,55 @@ test("tolerates non-array goals and missing weeks", () => {
   localStorage.setItem(
     STORAGE_KEY,
     JSON.stringify({
-      version: 1,
+      version: 2,
       quarters: { "2027-Q1": { goals: "x", habits: [{ id: "h" }] } },
     }),
   );
   const q = loadState().quarters["2027-Q1"];
   expect(q.goals).toEqual([]);
   expect(q.habits[0].weeks).toHaveLength(13);
+});
+
+test("migrates a v1 fixture to v2 in place, preserving everything else", () => {
+  const weeks = [3, 2, ...Array(11).fill(0)];
+  localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify({
+      version: 1,
+      quarters: {
+        "2026-Q4": {
+          theme: "Focus",
+          goals: [
+            { id: "a", title: "Finished", progress: 100, done: true },
+            { id: "b", title: "Flagged done", progress: 20, done: true },
+            { id: "c", title: "Started", progress: 40, done: false },
+            { id: "d", title: "Idle", progress: 0, done: false },
+            { id: "e", title: "Garbage", progress: "x" },
+            "junk",
+          ],
+          habits: [{ id: "h", name: "Gym", target: 3, weeks }],
+          wins: "W",
+          lessons: "L",
+        },
+      },
+    }),
+  );
+  const migrated = loadState();
+  expect(migrated.version).toBe(2);
+  expect(migrated.quarters["2026-Q4"]).toEqual({
+    theme: "Focus",
+    goals: [
+      { id: "a", title: "Finished", target: "", status: "done" },
+      { id: "b", title: "Flagged done", target: "", status: "done" },
+      { id: "c", title: "Started", target: "", status: "in-progress" },
+      { id: "d", title: "Idle", target: "", status: "not-started" },
+      { id: "e", title: "Garbage", target: "", status: "not-started" },
+    ],
+    habits: [{ id: "h", name: "Gym", target: 3, weeks }],
+    wins: "W",
+    lessons: "L",
+  });
+  saveState(migrated);
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).version).toBe(2);
+  expect(loadState()).toEqual(migrated);
 });

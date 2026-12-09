@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   addGoal,
+  cycleGoalStatus,
   addHabit,
   currentQuarterKey,
   cycleWeek,
@@ -28,21 +29,20 @@ test("shifts across year boundaries and formats", () => {
   expect(formatQuarterKey("2027-Q1")).toBe("Q1 2027");
 });
 
-test("goal lifecycle: add, edit, done sets progress, un-done keeps it, clamp, remove", () => {
+test("goal lifecycle: add, edit, cycle status, summary, remove", () => {
   let q = addGoal(emptyQuarter(), "g1");
-  q = updateGoal(q, "g1", { title: "Run" });
-  q = updateGoal(q, "g1", { progress: 40 });
-  expect(q.goals[0]).toEqual({ id: "g1", title: "Run", progress: 40, done: false });
-  q = updateGoal(q, "g1", { done: true });
-  expect(q.goals[0].progress).toBe(100);
-  q = updateGoal(q, "g1", { progress: 60 });
-  q = updateGoal(q, "g1", { done: false });
-  expect(q.goals[0]).toMatchObject({ progress: 60, done: false });
-  expect(updateGoal(q, "g1", { progress: 250 }).goals[0].progress).toBe(100);
-  expect(updateGoal(q, "g1", { progress: -5 }).goals[0].progress).toBe(0);
+  expect(q.goals[0]).toEqual({ id: "g1", title: "", target: "", status: "not-started" });
+  q = updateGoal(q, "g1", { title: "Run", target: "10k" });
+  expect(q.goals[0]).toMatchObject({ title: "Run", target: "10k" });
   expect(updateGoal(q, "zzz", { title: "x" })).toEqual(q);
-  expect(goalSummary(updateGoal(q, "g1", { done: true }))).toEqual({ done: 1, total: 1 });
-  expect(removeGoal(q, "g1").goals).toEqual([]);
+  q = addGoal(addGoal(q, "g2"), "g3");
+  q = cycleGoalStatus(cycleGoalStatus(q, "g1"), "g2");
+  expect(q.goals.map((g) => g.status)).toEqual(["in-progress", "in-progress", "not-started"]);
+  q = cycleGoalStatus(cycleGoalStatus(q, "g1"), "nope");
+  expect(q.goals[0].status).toBe("done");
+  expect(goalSummary(q)).toEqual({ done: 1, inProgress: 1, total: 3 });
+  expect(cycleGoalStatus(q, "g1").goals[0].status).toBe("not-started");
+  expect(removeGoal(q, "g1").goals).toHaveLength(2);
 });
 
 test("habit lifecycle: add, edit, clamp target, cycle weeks, remove", () => {

@@ -1,12 +1,12 @@
 import {
   addGoal,
   addHabit,
+  cycleGoalStatus,
   cycleWeek,
   emptyQuarter,
   removeGoal,
   removeHabit,
   shiftQuarter,
-  updateGoal,
   updateHabit,
   type Quarter,
   type QuarterKey,
@@ -55,7 +55,6 @@ export type Action =
 export type Result = { state: VimState; effects: Effect[]; handled: boolean };
 
 export const HISTORY_LIMIT = 100;
-const PROGRESS_STEP = 10;
 
 export function initVim(data: State, today: QuarterKey): VimState {
   return {
@@ -307,7 +306,13 @@ function act(s: VimState, k: number): Result {
   const loc = locate(q, s.cursor);
   if (loc.kind === "goal") {
     const g = q.goals[loc.index];
-    return result(commit(s, (qq) => updateGoal(qq, g.id, { done: !g.done })));
+    return result(
+      commit(s, (qq) => {
+        let out = qq;
+        for (let i = 0; i < k; i++) out = cycleGoalStatus(out, g.id);
+        return out;
+      }),
+    );
   }
   if (loc.kind === "habit" && loc.cell >= HABIT_CELL.weeks) {
     const h = q.habits[loc.index];
@@ -325,12 +330,6 @@ function act(s: VimState, k: number): Result {
 function adjust(s: VimState, delta: number): VimState {
   const q = quarterOf(s);
   const loc = locate(q, s.cursor);
-  if (loc.kind === "goal") {
-    const g = q.goals[loc.index];
-    return commit(s, (qq) =>
-      updateGoal(qq, g.id, { progress: g.progress + delta * PROGRESS_STEP }),
-    );
-  }
   if (loc.kind === "habit" && loc.cell < HABIT_CELL.weeks) {
     const h = q.habits[loc.index];
     return commit(s, (qq) => updateHabit(qq, h.id, { target: h.target + delta }));
