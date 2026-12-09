@@ -363,6 +363,24 @@ describe("command line and help", () => {
     expect(quarterOf(s).goals).toHaveLength(0);
   });
 
+  test("`:carry` copies open goals and habits from the previous quarter, undoable", () => {
+    let q = addHabit(addGoal(addGoal(emptyQuarter(), "a"), "b"), "h");
+    q = {
+      ...q,
+      goals: q.goals.map((g, i) => ({ ...g, status: i ? ("done" as const) : g.status })),
+    };
+    const s0 = initVim({ version: 3, quarters: { "2026-Q4": q } }, "2027-Q1");
+    const { state } = cmd(s0, "carry");
+    expect(quarterOf(state).goals).toHaveLength(1);
+    expect(quarterOf(state).habits).toHaveLength(1);
+    expect(state.message).toContain("from Q4 2026");
+    expect(quarterOf(run(state, "u")).goals).toHaveLength(0);
+    expect(cmd(state, "carry").state.message).toContain("Carried");
+    expect(cmd(seeded(), "carry").state.message).toBe("Nothing to carry over from Q4 2026");
+    const viaAction = reduce(s0, { type: "carry", id: "z" }).state;
+    expect(quarterOf(viaAction).goals).toHaveLength(1);
+  });
+
   test(":help, :goal, :habit, empty and unknown commands", () => {
     expect(cmd(seeded(), "help").state.help).toBe(true);
     expect(quarterOf(cmd(seeded(), "goal").state).goals).toHaveLength(4);

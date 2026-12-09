@@ -35,5 +35,6 @@ test("fill in a quarter with the mouse, persist across reload, download markdown
   expect(file.suggestedFilename()).toBe("qdoc.md");
   const md = await readFile((await file.path())!, "utf8");
   expect(md).toContain("- [x] Run a marathon\n");
-  expect(md).toContain("| Gym | 3 | 1 |");
+  expect(md).toMatch(/\| Gym \| 3 \| (\d+\/\d+|—) \| 1 \|/);
+  expect(md).toMatch(/^---\nquarter: Q\d \d{4}\nexported: \d{4}-\d\d-\d\d\n---/);
 });

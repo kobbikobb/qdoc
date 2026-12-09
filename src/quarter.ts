@@ -42,6 +42,64 @@ export function formatQuarterKey(key: QuarterKey): string {
   return `Q${q} ${year}`;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DAY_MS = 86_400_000;
+
+export function quarterStart(key: QuarterKey): Date {
+  const [, year, q] = KEY.exec(key)!;
+  return new Date(Number(year), (Number(q) - 1) * 3, 1);
+}
+
+export type Progress = {
+  phase: "past" | "current" | "future";
+  // Current week (1..13) while the quarter is running, otherwise null.
+  week: number | null;
+  // Weeks that count towards "met X of N": the current week included.
+  elapsed: number;
+  label: string;
+};
+
+export function quarterProgress(key: QuarterKey, today: Date): Progress {
+  const start = quarterStart(key);
+  const day = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const end = quarterStart(shiftQuarter(key, 1));
+  if (day >= end) return { phase: "past", week: null, elapsed: WEEKS, label: "Ended" };
+  if (day < start) {
+    const label = `Starts ${MONTHS[start.getMonth()]} 1, ${start.getFullYear()}`;
+    return { phase: "future", week: null, elapsed: 0, label };
+  }
+  const week = Math.min(
+    WEEKS,
+    Math.floor(Math.round((day.getTime() - start.getTime()) / DAY_MS) / 7) + 1,
+  );
+  return { phase: "current", week, elapsed: week, label: `Week ${week} of ${WEEKS}` };
+}
+
+export function weeksMet(habit: Habit, elapsed: number): number {
+  return habit.weeks.slice(0, elapsed).filter((_, w) => isWeekMet(habit, w)).length;
+}
+
+// Goals still open and every habit, as fresh copies for the next quarter.
+export function carryOver(prev: Quarter, id: () => string): Pick<Quarter, "goals" | "habits"> {
+  return {
+    goals: prev.goals
+      .filter((g) => g.status !== "done")
+      .map((g) => ({ id: id(), title: g.title, status: "not-started" as const })),
+    habits: prev.habits.map((h) => ({
+      id: id(),
+      name: h.name,
+      target: h.target,
+      weeks: Array(WEEKS).fill(0),
+    })),
+  };
+}
+
+export const isBlank = (q: Quarter) =>
+  !q.theme.trim() && !q.goals.length && !q.habits.length && !q.wins.trim() && !q.lessons.trim();
+
+export const hasCarryOver = (prev: Quarter) =>
+  prev.goals.some((g) => g.status !== "done") || prev.habits.length > 0;
+
 export function emptyQuarter(): Quarter {
   return { theme: "", goals: [], habits: [], wins: "", lessons: "" };
 }

@@ -39,6 +39,7 @@ export const HELP: HelpGroup[] = [
     keys: [
       [":export  :w", "download Markdown"],
       [":goal  :habit", "append a goal / habit"],
+      [":carry", "copy open goals + habits from the previous quarter"],
       [":export json  :import", "backup all data / restore a backup"],
       [":help  ?", "show this help"],
     ],
