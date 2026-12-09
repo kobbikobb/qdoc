@@ -30,9 +30,9 @@ test("exports theme, goals, habits table and review", () => {
     during,
   );
   expect(md).toContain("Deep work");
-  expect(md).toContain("Goals: 1/3 done, 1 in progress");
+  expect(md).toContain("Goals: 1/2 done, 0 in progress");
   expect(md).toContain("- [x] Ship\n");
-  expect(md).toContain("- [~] Untitled\n");
+  expect(md).not.toContain("Untitled");
   expect(md).toContain("- [ ] Save\n");
   expect(md).toContain("| Habit | Target/wk | Met | W1 | W2 |");
   expect(md).toContain("| Read \\| write | 3 | 1/6 | 3 | 2 | 0 | 0 | 0 | 0 | — |");
@@ -65,4 +65,14 @@ test("past quarters export every week; future quarters export none", () => {
   );
   const future = quarterToMarkdown("2027-Q1", q, new Date(2026, 5, 1));
   expect(future).toContain("| R | 1 | — | — | — |");
+});
+
+test("blank goals and habits are skipped", () => {
+  const md = quarterToMarkdown("2027-Q1", {
+    ...emptyQuarter(),
+    goals: [{ id: "1", title: "  ", status: "done" }],
+    habits: [{ id: "h", name: "", target: 1, weeks: Array(13).fill(0) }],
+  });
+  expect(md).toContain("_No goals_");
+  expect(md).toContain("_No habits_");
 });

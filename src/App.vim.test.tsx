@@ -76,7 +76,7 @@ test("quarter switching, undo and the export command", async () => {
   expect(screen.getByRole("tab", { name: /Goals/ }).getAttribute("aria-selected")).toBe("true");
   await user.keyboard("T");
   expect(screen.getByText("Q1 2027")).toBeTruthy();
-  await user.keyboard("o{Escape}dd");
+  await user.keyboard("oA{Escape}dd");
   expect(saved().goals).toEqual([]);
   await user.keyboard("u");
   expect(saved().goals).toHaveLength(1);

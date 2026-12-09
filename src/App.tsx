@@ -23,17 +23,23 @@ import { eventToKey } from "./vim/keys";
 import { initVim, quarterOf } from "./vim/reducer";
 import { useVim } from "./vim/useVim";
 import {
+  BANNER_KEY,
+  loadFlag,
   loadInitialState,
   loadState,
   loadTab,
   parseState,
+  saveFlag,
   saveState,
+  SEEN_HINTS_KEY,
   saveTab,
   STORAGE_KEY,
   type State,
 } from "./storage";
 import { goalSummary } from "./quarter";
 import { smallButton } from "./components/Section";
+
+const HINT_KEYS = 30;
 
 function download(name: string, content: string, type: string) {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -44,7 +50,8 @@ function download(name: string, content: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
-const downloadMarkdown = (markdown: string) => download("qdoc.md", markdown, "text/markdown");
+const downloadMarkdown = (key: string, markdown: string) =>
+  download(`qdoc-${key}.md`, markdown, "text/markdown");
 const downloadJson = (state: State) =>
   download("qdoc-backup.json", JSON.stringify(state, null, 2), "application/json");
 
@@ -80,6 +87,9 @@ export function App({ today = new Date() }: { today?: Date }) {
     hasCarryOver(vim.data.quarters[prevKey] ?? emptyQuarter()) &&
     !dismissedCarry.includes(key);
   const [notice, setNotice] = useState(loaded.notice);
+  const [hintsSeen, setHintsSeen] = useState(() => loadFlag(SEEN_HINTS_KEY));
+  const keyCount = useRef(0);
+  const [bannerDismissed, setBannerDismissed] = useState(() => loadFlag(BANNER_KEY));
   const [saveFailed, setSaveFailed] = useState(false);
   const [pendingImport, setPendingImport] = useState<State | null>(null);
   const pendingRef = useRef(pendingImport);
@@ -144,10 +154,18 @@ export function App({ today = new Date() }: { today?: Date }) {
         out = dispatch({ type: "key", key: k, id: crypto.randomUUID() });
       });
       const { effects, handled, state } = out;
+      // The normal-mode hint goes away once the user has clearly found their way around.
+      if (handled && ++keyCount.current === HINT_KEYS) {
+        saveFlag(SEEN_HINTS_KEY);
+        setHintsSeen(true);
+      }
       if (handled) e.preventDefault();
       for (const effect of effects) {
         if (effect.type === "export")
-          downloadMarkdown(quarterToMarkdown(state.key, quarterOf(state), todayRef.current));
+          downloadMarkdown(
+            state.key,
+            quarterToMarkdown(state.key, quarterOf(state), todayRef.current),
+          );
         else if (effect.type === "export-json") downloadJson(state.data);
         else fileInput.current?.click();
       }
@@ -223,7 +241,7 @@ export function App({ today = new Date() }: { today?: Date }) {
             onChange={(k) => dispatch({ type: "goto", key: k })}
           />
           <button
-            onClick={() => downloadMarkdown(quarterToMarkdown(key, quarter, today))}
+            onClick={() => downloadMarkdown(key, quarterToMarkdown(key, quarter, today))}
             className="rounded-md bg-gray-900 px-3 py-1.5 text-sm text-white hover:bg-gray-700 coarse:min-h-11"
           >
             Download .md
@@ -261,6 +279,20 @@ export function App({ today = new Date() }: { today?: Date }) {
           {notice}
           <button onClick={() => setNotice("")} className={smallButton}>
             Dismiss
+          </button>
+        </p>
+      )}
+      {!bannerDismissed && (
+        <p className="-mt-6 flex items-center justify-between gap-3 rounded bg-gray-100 px-3 py-2 font-sans text-sm text-gray-800">
+          Keyboard-first: press ? for keys · o add · i edit · Esc done · 1–4 tabs
+          <button
+            onClick={() => {
+              saveFlag(BANNER_KEY);
+              setBannerDismissed(true);
+            }}
+            className={`${smallButton} shrink-0 whitespace-nowrap`}
+          >
+            Got it
           </button>
         </p>
       )}
@@ -350,7 +382,11 @@ export function App({ today = new Date() }: { today?: Date }) {
           />
         )}
       </div>
-      <StatusLine vim={vim} onHelp={() => dispatch({ type: "key", key: "?", id: "" })} />
+      <StatusLine
+        showHint={!hintsSeen}
+        vim={vim}
+        onHelp={() => dispatch({ type: "key", key: "?", id: "" })}
+      />
       {vim.help && <HelpOverlay onClose={() => dispatch({ type: "key", key: "Escape", id: "" })} />}
     </main>
   );

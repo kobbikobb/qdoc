@@ -32,7 +32,7 @@ test("fill in a quarter with the mouse, persist across reload, download markdown
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download .md" }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toBe("qdoc.md");
+  expect(file.suggestedFilename()).toMatch(/^qdoc-\d{4}-Q[1-4]\.md$/);
   const md = await readFile((await file.path())!, "utf8");
   expect(md).toContain("- [x] Run a marathon\n");
   expect(md).toMatch(/\| Gym \| 3 \| (\d+\/\d+|—) \| 1 \|/);

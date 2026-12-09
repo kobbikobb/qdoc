@@ -26,6 +26,15 @@ function seeded(goals = 3, habits = 2, tab: Tab = "goals"): VimState {
   for (let i = 0; i < habits; i++) q = addHabit(q, `h${i}`);
   return initVim({ version: 3, quarters: { "2027-Q1": q } }, "2027-Q1", tab);
 }
+// Types "x" into the goal being edited (the reducer leaves typing to the browser).
+const fill = (s: VimState) =>
+  reduce(s, {
+    type: "update",
+    fn: (q) => ({
+      ...q,
+      goals: q.goals.map((g, i) => (i === s.cursor.row - 1 ? { ...g, title: "x" } : g)),
+    }),
+  }).state;
 const goal = (s: VimState, i: number) => quarterOf(s).goals[i];
 const habit = (s: VimState, i: number) => quarterOf(s).habits[i];
 
@@ -162,7 +171,7 @@ describe("editing", () => {
     let s = run(seeded(), "o");
     expect(quarterOf(s).goals.map((g) => g.id)).toEqual(["g0", expect.any(String), "g1", "g2"]);
     expect(s).toMatchObject({ mode: "insert", cursor: { row: 2, cell: 1 } });
-    s = run(esc(s), "O");
+    s = run(esc(fill(s)), "O");
     expect(quarterOf(s).goals).toHaveLength(5);
     expect(s.cursor.row).toBe(2);
     expect(quarterOf(s).goals[1].id).not.toBe("g0");
@@ -170,6 +179,32 @@ describe("editing", () => {
     s = run(run(seeded(), "3"), "o");
     expect(quarterOf(s).habits.map((h) => h.id)).toEqual(["h0", expect.any(String), "h1"]);
     expect(s.cursor.row).toBe(5);
+  });
+
+  test("Esc on a fresh blank row removes it without touching undo; a filled one stays", () => {
+    const before = seeded();
+    const added = run(before, "o");
+    const gone = esc(added);
+    expect(quarterOf(gone)).toEqual(quarterOf(before));
+    expect(gone).toMatchObject({ mode: "normal", past: before.past, future: [] });
+    expect(gone.message).toBe("Empty goal removed");
+    const habitGone = esc(run(seeded(3, 2, "habits"), "o"));
+    expect(quarterOf(habitGone).habits).toHaveLength(2);
+    const id = quarterOf(added).goals[1].id;
+    const reducedToBlank = reduce(added, {
+      type: "update",
+      fn: (q) => ({ ...q, goals: q.goals.map((g) => (g.id === id ? { ...g, title: "x" } : g)) }),
+    }).state;
+    expect(quarterOf(esc(reducedToBlank)).goals).toHaveLength(4);
+    // moving away with Ctrl+Down keeps the blank row (it is skipped on export)
+    const moved = press(added, ["ctrl-ArrowDown"]).state;
+    expect(quarterOf(esc(moved)).goals).toHaveLength(4);
+  });
+
+  test("focusing the field already being edited keeps the fresh row", () => {
+    const added = run(seeded(), "o");
+    const again = reduce(added, { type: "focus", row: 2, cell: 1, text: true }).state;
+    expect(again).toBe(added);
   });
 
   test("o on theme or review adds nothing", () => {
@@ -458,5 +493,88 @@ describe("eventToKey", () => {
     expect(eventToKey({ key: "j", ctrlKey: true, altKey: true })).toBeNull();
     expect(eventToKey({ key: "Tab" })).toBeNull();
     expect(eventToKey({ key: "Shift" })).toBeNull();
+  });
+});
+
+describe("keyboard polish", () => {
+  test("unknown keys and prefix mismatches say so; ZZ, :wq and :q", () => {
+    expect(run(seeded(), "Q").message).toBe("Unknown key: Q — ? for help");
+    expect(run(seeded(), "gx").message).toBe("Unknown key: gx — ? for help");
+    expect(run(run(seeded(), "Q"), "j").message).toBe("");
+    expect(press(seeded(), ["Shift"]).state.message).toBe("");
+    const zz = press(seeded(), ["Z", "Z"]);
+    expect(zz.effects).toEqual([{ type: "export" }]);
+    expect(zz.state.message).toBe("Exported qdoc-2027-Q1.md");
+    expect(cmd(seeded(), "wq").effects).toEqual([{ type: "export" }]);
+    expect(cmd(seeded(), "q")).toMatchObject({
+      effects: [],
+      state: { message: "Nothing to quit — data is saved automatically" },
+    });
+  });
+
+  test("dot repeats x, Space, + and - with their count; a new count overrides", () => {
+    expect(run(seeded(), ".").message).toBe("Nothing to repeat");
+    let s = run(seeded(), "x");
+    s = run(s, ".");
+    expect(goal(s, 0).status).toBe("done");
+    let h = run(seeded(3, 2, "habits"), "$");
+    h = run(h, "3x");
+    h = run(h, ".");
+    expect(habit(h, 0).weeks[12]).toBe(0);
+    let t = run(seeded(3, 2, "habits"), "l");
+    t = run(t, "+");
+    t = run(t, "5.");
+    expect(habit(t, 0).target).toBe(7);
+    t = run(run(t, "5-"), ".");
+    expect(habit(t, 0).target).toBe(1);
+    const sp = run(run(seeded(), " "), ".");
+    expect(goal(sp, 0).status).toBe("done");
+    expect(run(sp, "j").lastAct).toEqual({ key: " ", count: 1 });
+  });
+
+  test("w and b step through cells and across rows", () => {
+    let s = run(seeded(), "w");
+    expect(s.cursor).toEqual({ row: 1, cell: 1 });
+    s = run(s, "w");
+    expect(s.cursor).toEqual({ row: 2, cell: 0 });
+    s = run(s, "b");
+    expect(s.cursor).toEqual({ row: 1, cell: 1 });
+    expect(run(seeded(), "b").cursor).toEqual({ row: 1, cell: 0 });
+    expect(run(run(seeded(), "G"), "w").cursor).toEqual({ row: 3, cell: 1 });
+    expect(run(seeded(0, 0), "w").cursor.row).toBe(1);
+    expect(run(seeded(), "5w").cursor).toEqual({ row: 3, cell: 1 });
+  });
+
+  test("yy / p duplicates a goal or habit below; habit weeks are cleared", () => {
+    expect(run(seeded(), "p").message).toMatch(/Nothing yanked/);
+    let s = run(run(seeded(), "Gx"), "yy");
+    expect(s.message).toMatch(/Yanked goal/);
+    s = run(s, "p");
+    expect(quarterOf(s).goals.map((g) => g.status)).toEqual([
+      "not-started",
+      "not-started",
+      "in-progress",
+      "in-progress",
+    ]);
+    expect(s.cursor.row).toBe(4);
+    expect(run(s, "u").mode).toBe("normal");
+    let h = run(seeded(3, 2, "habits"), "$x");
+    h = run(h, "yy");
+    expect(h.message).toMatch(/Yanked habit/);
+    h = run(h, "p");
+    expect(quarterOf(h).habits).toHaveLength(3);
+    expect(habit(h, 1).weeks.every((w) => w === 0)).toBe(true);
+    expect(habit(h, 1).name).toBe(habit(h, 0).name);
+    expect(run(run(seeded(), "1"), "yy").message).toMatch(/Only goals and habits/);
+    const pastedAtEnd = run(run(run(seeded(), "yy"), "3"), "p");
+    expect(quarterOf(pastedAtEnd).habits).toHaveLength(2);
+    const onThemeTab = run(run(run(seeded(), "yy"), "1"), "p");
+    expect(quarterOf(onThemeTab).goals).toHaveLength(4);
+  });
+
+  test("deleting reports how to undo", () => {
+    expect(run(seeded(), "dd").message).toBe("Deleted goal — u to undo");
+    expect(run(seeded(3, 2, "habits"), "dd").message).toBe("Deleted habit — u to undo");
+    expect(run(run(seeded(), "1"), "dd").message).toMatch(/Only goals/);
   });
 });

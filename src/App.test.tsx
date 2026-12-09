@@ -2,7 +2,14 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
-import { emptyState, loadState, STORAGE_KEY } from "./storage";
+import {
+  BANNER_KEY,
+  emptyState,
+  loadFlag,
+  loadState,
+  SEEN_HINTS_KEY,
+  STORAGE_KEY,
+} from "./storage";
 
 const today = new Date(2027, 1, 10);
 const saved = () => loadState().quarters["2027-Q1"];
@@ -234,4 +241,49 @@ test("the carry prompt button copies and then disappears", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Carry over" }));
   expect(screen.queryByText(/Carry over from/)).toBeNull();
   expect(saved().goals).toHaveLength(1);
+});
+
+test("first-run banner is dismissible and stays dismissed", async () => {
+  const { unmount } = render(<App today={today} />);
+  expect(screen.getByText(/Keyboard-first: press \? for keys/)).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Got it" }));
+  expect(screen.queryByText(/Keyboard-first/)).toBeNull();
+  expect(loadFlag(BANNER_KEY)).toBe(true);
+  unmount();
+  render(<App today={today} />);
+  expect(screen.queryByText(/Keyboard-first/)).toBeNull();
+});
+
+test("status line hints: INSERT always, NORMAL until the user has used keys a while", async () => {
+  render(<App today={today} />);
+  expect(screen.getByText(/j\/k move · i edit/)).toBeTruthy();
+  await userEvent.keyboard("o");
+  expect(screen.getByText("Esc done · Ctrl/Alt+↓ next · Ctrl/Alt+→ field")).toBeTruthy();
+  await userEvent.keyboard("{Escape}");
+  await userEvent.keyboard("j".repeat(30));
+  expect(screen.queryByText(/j\/k move · i edit/)).toBeNull();
+  expect(loadFlag(SEEN_HINTS_KEY)).toBe(true);
+});
+
+test("exports are named after the quarter and the message says so", async () => {
+  URL.createObjectURL = vi.fn(() => "blob:x");
+  URL.revokeObjectURL = vi.fn();
+  const names: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    names.push(this.download);
+  });
+  render(<App today={today} />);
+  await userEvent.keyboard(":wq{Enter}");
+  expect(names).toEqual(["qdoc-2027-Q1.md"]);
+  expect(screen.getByText("Exported qdoc-2027-Q1.md")).toBeTruthy();
+  await userEvent.keyboard("ZZ");
+  expect(names).toHaveLength(2);
+});
+
+test("help starts with a quick start", async () => {
+  render(<App today={today} />);
+  await userEvent.keyboard("?");
+  expect(screen.getByText("Quick start")).toBeTruthy();
 });

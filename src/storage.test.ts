@@ -2,7 +2,9 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { addGoal, addHabit, emptyQuarter } from "./quarter";
 import {
   emptyState,
+  loadFlag,
   loadInitialState,
+  saveFlag,
   loadState,
   parseState,
   loadTab,
@@ -218,4 +220,20 @@ test("loading survives a throwing storage", () => {
     },
   } as unknown as Storage;
   expect(loadState(broken)).toEqual(emptyState());
+});
+
+test("flags persist and tolerate a broken storage", () => {
+  expect(loadFlag("qdoc:x")).toBe(false);
+  saveFlag("qdoc:x");
+  expect(loadFlag("qdoc:x")).toBe(true);
+  const broken = {
+    getItem: () => {
+      throw new Error("denied");
+    },
+    setItem: () => {
+      throw new Error("denied");
+    },
+  } as unknown as Storage;
+  expect(loadFlag("qdoc:x", broken)).toBe(false);
+  expect(() => saveFlag("qdoc:x", broken)).not.toThrow();
 });
