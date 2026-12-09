@@ -170,3 +170,38 @@ test("Ctrl/Alt+J K H L navigate in INSERT mode", async ({ page }) => {
   await expect(page.getByLabel("Goal 1 title")).toHaveValue("Running");
   await expect(page.getByLabel("Goal 2 title")).toHaveValue("Walker");
 });
+
+test("backup downloads JSON, corrupt data is kept aside, :import restores", async ({ page }) => {
+  await page.goto("/");
+  const mode = page.getByTestId("mode");
+  await expect(mode).toHaveText("-- NORMAL --");
+  await page.keyboard.type("oKept goal");
+  await page.keyboard.press("Escape");
+  const download = page.waitForEvent("download");
+  await page.keyboard.type(":export json");
+  await page.keyboard.press("Enter");
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("qdoc-backup.json");
+  const json = await readFile((await file.path())!, "utf8");
+  expect(JSON.parse(json).version).toBe(3);
+
+  await page.evaluate(() => localStorage.setItem("qdoc:state", "{broken"));
+  await page.reload();
+  await expect(page.getByText(/could not be read/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("qdoc:state"))).toBe("{broken");
+
+  await expect(mode).toHaveText("-- NORMAL --");
+  const chooser = page.waitForEvent("filechooser");
+  await page.keyboard.type(":import");
+  await page.keyboard.press("Enter");
+  await (
+    await chooser
+  ).setFiles({
+    name: "qdoc-backup.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(json),
+  });
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await page.getByRole("button", { name: "Replace" }).click();
+  await expect(page.getByLabel("Goal 1 title")).toHaveValue("Kept goal");
+});

@@ -49,7 +49,7 @@ export type VimState = {
   insertBase: State | null;
 };
 
-export type Effect = { type: "export" };
+export type Effect = { type: "export" } | { type: "export-json" } | { type: "import" };
 
 export type Action =
   | { type: "key"; key: string; id: string }
@@ -57,7 +57,8 @@ export type Action =
   | { type: "focus"; row: number; cell: number; text: boolean }
   | { type: "blur" }
   | { type: "tab"; tab: Tab }
-  | { type: "goto"; key: QuarterKey };
+  | { type: "goto"; key: QuarterKey }
+  | { type: "replace"; data: State };
 
 export type Result = { state: VimState; effects: Effect[]; handled: boolean };
 
@@ -153,6 +154,10 @@ export function reduce(s: VimState, action: Action): Result {
       return result(s.mode === "insert" ? leaveInsert(s) : s);
     case "goto":
       return result(withData({ ...s, key: action.key }, s.data));
+    case "replace": {
+      const base = s.mode === "insert" ? { ...s, mode: "normal" as const } : s;
+      return result(withData({ ...base, past: [], future: [], insertBase: null }, action.data));
+    }
   }
 }
 
@@ -185,6 +190,12 @@ function runCommand(s: VimState, cmd: string, id: string): Result {
     case "export":
     case "w":
       return result({ ...s, message: "Exported qdoc.md" }, true, [{ type: "export" }]);
+    case "export json":
+      return result({ ...s, message: "Exported qdoc-backup.json" }, true, [
+        { type: "export-json" },
+      ]);
+    case "import":
+      return result(s, true, [{ type: "import" }]);
     case "help":
     case "h":
       return result({ ...s, help: true });

@@ -1,8 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
-import { loadState } from "./storage";
+import { emptyState, loadState, STORAGE_KEY } from "./storage";
 
 const today = new Date(2027, 1, 10);
 const saved = () => loadState().quarters["2027-Q1"];
@@ -96,4 +96,83 @@ test("download exports the current quarter as qdoc.md", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Download .md" }));
   expect(click).toHaveBeenCalledOnce();
   expect(URL.createObjectURL).toHaveBeenCalledOnce();
+});
+
+test("a failing save shows an alert and does not crash", async () => {
+  const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error("quota");
+  });
+  render(<App today={today} />);
+  await userEvent.click(screen.getByRole("button", { name: "+ Add goal" }));
+  expect(screen.getByRole("alert").textContent).toContain("Not saved");
+  spy.mockRestore();
+});
+
+test("corrupt data is kept aside and not overwritten until the user edits", async () => {
+  localStorage.setItem(STORAGE_KEY, "{nope");
+  render(<App today={today} />);
+  expect(screen.getByText(/could not be read/)).toBeTruthy();
+  expect(localStorage.getItem(STORAGE_KEY)).toBe("{nope");
+  await userEvent.click(screen.getByRole("button", { name: "+ Add goal" }));
+  expect(localStorage.getItem(STORAGE_KEY)).not.toBe("{nope");
+  await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+});
+
+test("changes from another tab are loaded and not written back", async () => {
+  render(<App today={today} />);
+  const other = {
+    version: 3,
+    quarters: { "2027-Q1": { goals: [{ id: "g", title: "Remote", status: "done" }] } },
+  };
+  const spy = vi.spyOn(Storage.prototype, "setItem");
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(other));
+  spy.mockClear();
+  fireEvent(window, new StorageEvent("storage", { key: STORAGE_KEY }));
+  expect(await screen.findByDisplayValue("Remote")).toBeTruthy();
+  expect(spy).not.toHaveBeenCalledWith(STORAGE_KEY, expect.anything());
+  fireEvent(window, new StorageEvent("storage", { key: "other" }));
+  spy.mockRestore();
+});
+
+test("import asks for confirmation before replacing data", async () => {
+  render(<App today={today} />);
+  const input = screen.getByLabelText("Import backup file");
+  const bad = new File(["{nope"], "x.json", { type: "application/json" });
+  await userEvent.upload(input, bad);
+  expect(await screen.findByText(/not a qdoc backup/)).toBeTruthy();
+  const good = new File(
+    [
+      JSON.stringify({
+        version: 3,
+        quarters: { "2027-Q1": { goals: [{ id: "g", title: "Imported" }] } },
+      }),
+    ],
+    "b.json",
+    { type: "application/json" },
+  );
+  await userEvent.upload(input, good);
+  expect(await screen.findByRole("alertdialog")).toBeTruthy();
+  expect(screen.queryByDisplayValue("Imported")).toBeNull();
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  await userEvent.upload(input, good);
+  await userEvent.click(await screen.findByRole("button", { name: "Replace" }));
+  expect(await screen.findByDisplayValue("Imported")).toBeTruthy();
+  expect(saved().goals[0].title).toBe("Imported");
+});
+
+test("backup and :export json download all data; the help button opens help", async () => {
+  URL.createObjectURL = vi.fn(() => "blob:x");
+  URL.revokeObjectURL = vi.fn();
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  click.mockClear();
+  render(<App today={today} />);
+  await userEvent.click(screen.getByRole("button", { name: "Backup" }));
+  (document.activeElement as HTMLElement).blur();
+  await userEvent.keyboard(":export json{Enter}");
+  expect(click).toHaveBeenCalledTimes(2);
+  await userEvent.keyboard(":import{Enter}");
+  await userEvent.click(screen.getByRole("button", { name: "Show keyboard help" }));
+  expect(screen.getByRole("dialog", { name: "Keyboard help" })).toBeTruthy();
+  expect(emptyState().version).toBe(3);
 });

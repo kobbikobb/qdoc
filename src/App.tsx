@@ -1,4 +1,4 @@
-import { useCallback, useEffect, type FocusEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FocusEvent } from "react";
 import { flushSync } from "react-dom";
 import { GoalsSection } from "./components/GoalsSection";
 import { HabitsSection } from "./components/HabitsSection";
@@ -13,17 +13,31 @@ import { locateIn, TABS, TAB_LABEL, type RowKind } from "./vim/cursor";
 import { eventToKey } from "./vim/keys";
 import { initVim, quarterOf } from "./vim/reducer";
 import { useVim } from "./vim/useVim";
-import { loadState, loadTab, saveState, saveTab } from "./storage";
+import {
+  loadInitialState,
+  loadState,
+  loadTab,
+  parseState,
+  saveState,
+  saveTab,
+  STORAGE_KEY,
+  type State,
+} from "./storage";
 import { goalSummary } from "./quarter";
+import { smallButton } from "./components/Section";
 
-function downloadMarkdown(markdown: string) {
-  const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown" }));
+function download(name: string, content: string, type: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = "qdoc.md";
+  a.download = name;
   a.click();
   URL.revokeObjectURL(url);
 }
+
+const downloadMarkdown = (markdown: string) => download("qdoc.md", markdown, "text/markdown");
+const downloadJson = (state: State) =>
+  download("qdoc-backup.json", JSON.stringify(state, null, 2), "application/json");
 
 const isTextField = (el: Element | null): el is HTMLInputElement | HTMLTextAreaElement =>
   el instanceof HTMLTextAreaElement ||
@@ -41,11 +55,51 @@ const isInteractive = (el: Element | null) =>
 
 export function App({ today = new Date() }: { today?: Date }) {
   const current = currentQuarterKey(today);
-  const [vim, dispatch] = useVim(() => initVim(loadState(), current, loadTab()));
+  const [loaded] = useState(loadInitialState);
+  const [vim, dispatch] = useVim(() => initVim(loaded.state, current, loadTab()));
   const { key, mode, cursor } = vim;
   const quarter = quarterOf(vim);
+  const [notice, setNotice] = useState(loaded.notice);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [pendingImport, setPendingImport] = useState<State | null>(null);
+  const pendingRef = useRef(pendingImport);
+  useEffect(() => {
+    pendingRef.current = pendingImport;
+  }, [pendingImport]);
+  const fileInput = useRef<HTMLInputElement>(null);
+  // State that is already in storage (loaded, or written by another tab) must not be written back.
+  const synced = useRef(vim.data);
 
-  useEffect(() => saveState(vim.data), [vim.data]);
+  useEffect(() => {
+    if (vim.data === synced.current) return;
+    synced.current = vim.data;
+    setSaveFailed(!saveState(vim.data));
+  }, [vim.data]);
+
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== STORAGE_KEY) return;
+      const data = loadState();
+      synced.current = data;
+      dispatch({ type: "replace", data });
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [dispatch]);
+
+  const onImportFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const data = parseState(await file.text());
+    if (data) setPendingImport(data);
+    else setNotice("That file is not a qdoc backup — nothing was changed.");
+  };
+  const confirmImport = () => {
+    if (pendingImport) dispatch({ type: "replace", data: pendingImport });
+    setPendingImport(null);
+    setNotice("");
+  };
   useEffect(() => saveTab(vim.tab), [vim.tab]);
 
   const update = useCallback(
@@ -57,6 +111,10 @@ export function App({ today = new Date() }: { today?: Date }) {
     const onKeyDown = (e: KeyboardEvent) => {
       const k = eventToKey(e);
       if (!k) return;
+      if (pendingRef.current) {
+        if (k === "Escape") setPendingImport(null);
+        return;
+      }
       const target = e.target instanceof Element ? e.target : null;
       // Enter/Space on a focused control keep their native meaning.
       if ((k === "Enter" || k === " ") && isInteractive(target) && !isTextField(target)) return;
@@ -70,6 +128,8 @@ export function App({ today = new Date() }: { today?: Date }) {
       for (const effect of effects) {
         if (effect.type === "export")
           downloadMarkdown(quarterToMarkdown(state.key, quarterOf(state)));
+        else if (effect.type === "export-json") downloadJson(state.data);
+        else fileInput.current?.click();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -139,12 +199,61 @@ export function App({ today = new Date() }: { today?: Date }) {
           />
           <button
             onClick={() => downloadMarkdown(quarterToMarkdown(key, quarter))}
-            className="rounded-md bg-gray-900 px-3 py-1.5 text-sm text-white hover:bg-gray-700"
+            className="rounded-md bg-gray-900 px-3 py-1.5 text-sm text-white hover:bg-gray-700 coarse:min-h-11"
           >
             Download .md
           </button>
+          <button
+            onClick={() => downloadJson(vim.data)}
+            title="Download all quarters as JSON (restore with :import)"
+            className={smallButton}
+          >
+            Backup
+          </button>
         </div>
       </header>
+      <input
+        ref={fileInput}
+        type="file"
+        accept="application/json,.json"
+        aria-label="Import backup file"
+        className="hidden"
+        onChange={onImportFile}
+      />
+      {saveFailed && (
+        <p
+          role="alert"
+          className="-mt-6 rounded bg-red-50 px-3 py-2 font-sans text-sm text-red-800"
+        >
+          Not saved — storage unavailable or full. Use Backup to keep a copy of your data.
+        </p>
+      )}
+      {notice && (
+        <p
+          role="status"
+          className="-mt-6 flex items-center justify-between gap-3 rounded bg-amber-50 px-3 py-2 font-sans text-sm text-amber-900"
+        >
+          {notice}
+          <button onClick={() => setNotice("")} className={smallButton}>
+            Dismiss
+          </button>
+        </p>
+      )}
+      {pendingImport && (
+        <div
+          role="alertdialog"
+          aria-label="Confirm import"
+          className="-mt-6 flex flex-wrap items-center gap-3 rounded bg-amber-50 px-3 py-2 font-sans text-sm text-amber-900"
+        >
+          Replace all data with the backup ({Object.keys(pendingImport.quarters).length} quarters)?
+          <button onClick={confirmImport} className={`${smallButton} bg-amber-200`}>
+            Replace
+          </button>
+          <button onClick={() => setPendingImport(null)} className={smallButton}>
+            Cancel
+          </button>
+        </div>
+      )}
       <nav
         role="tablist"
         aria-label="Sections"
@@ -159,11 +268,11 @@ export function App({ today = new Date() }: { today?: Date }) {
             aria-controls="tabpanel"
             tabIndex={vim.tab === t ? 0 : -1}
             onClick={() => dispatch({ type: "tab", tab: t })}
-            className={`flex shrink-0 items-baseline gap-1.5 border-b-2 px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-gray-400 ${vim.tab === t ? "border-gray-900 font-semibold text-gray-900" : "border-transparent text-gray-500 hover:text-gray-900"}`}
+            className={`flex shrink-0 items-baseline gap-1.5 border-b-2 px-3 py-2 coarse:min-h-11 coarse:items-center text-sm outline-none focus-visible:ring-2 focus-visible:ring-gray-400 ${vim.tab === t ? "border-gray-900 font-semibold text-gray-900" : "border-transparent text-gray-600 hover:text-gray-900"}`}
           >
-            <span className="text-xs text-gray-400">{i + 1}</span>
+            <span className="text-xs text-gray-600">{i + 1}</span>
             {TAB_LABEL[t]}
-            {badge(t) && <span className="text-xs text-gray-400">{badge(t)}</span>}
+            {badge(t) && <span className="text-xs text-gray-600">{badge(t)}</span>}
           </button>
         ))}
       </nav>
@@ -191,7 +300,7 @@ export function App({ today = new Date() }: { today?: Date }) {
           <ReviewSection quarter={quarter} update={update} focused={review} rowBase={reviewBase} />
         )}
       </div>
-      <StatusLine vim={vim} />
+      <StatusLine vim={vim} onHelp={() => dispatch({ type: "key", key: "?", id: "" })} />
       {vim.help && <HelpOverlay onClose={() => dispatch({ type: "key", key: "Escape", id: "" })} />}
     </main>
   );
