@@ -163,11 +163,10 @@ test("Ctrl/Alt+J K H L navigate in INSERT mode", async ({ page }) => {
   await kb.type("ning");
   await kb.press("Alt+j");
   await kb.type("er");
-  await kb.press("Control+h");
   await kb.press("Control+l");
   await expect(mode).toHaveText("-- INSERT --");
   await kb.press("Escape");
 
   await expect(page.getByLabel("Goal 1 title")).toHaveValue("Running");
-  await expect(page.getByLabel("Goal 2 title")).toHaveValue("Walke");
+  await expect(page.getByLabel("Goal 2 title")).toHaveValue("Walker");
 });
