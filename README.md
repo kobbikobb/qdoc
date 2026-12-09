@@ -15,7 +15,7 @@ npm run deploy        # build + wrangler deploy
 
 ## CI/CD
 
-`.github/workflows/ci.yml` runs on every PR and push to `main`: lint/format/typecheck, unit tests (80% coverage threshold), Playwright e2e, and `npm audit` (high+). Pushes to `main` deploy only if all pass. CodeQL and Dependabot are enabled; `main` is protected and requires these checks via PR.
+`.github/workflows/ci.yml` runs on every PR and push to `main`: lint/format/typecheck, unit tests (80% coverage threshold), Playwright e2e, and `npm audit` (high+). Pushes to `main` deploy only if all pass, then publish a GitHub Release (`v0.1.<run number>`, auto-generated notes). CodeQL and Dependabot are enabled; `main` is protected and requires these checks via PR.
 Requires repo secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
 TypeScript is pinned to 6.0.x until typescript-eslint supports 7.
