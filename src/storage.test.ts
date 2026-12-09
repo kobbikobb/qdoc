@@ -1,6 +1,14 @@
 import { beforeEach, expect, test } from "vitest";
 import { addGoal, addHabit, emptyQuarter } from "./quarter";
-import { emptyState, loadState, saveState, STORAGE_KEY } from "./storage";
+import {
+  emptyState,
+  loadState,
+  loadTab,
+  saveState,
+  saveTab,
+  STORAGE_KEY,
+  TAB_KEY,
+} from "./storage";
 
 beforeEach(() => localStorage.clear());
 
@@ -10,7 +18,7 @@ test("empty when nothing stored", () => {
 
 test("round-trips state", () => {
   const q = addHabit(addGoal({ ...emptyQuarter(), theme: "Focus" }, "g"), "h");
-  const state = { version: 2 as const, quarters: { "2027-Q1": q } };
+  const state = { version: 3 as const, quarters: { "2027-Q1": q } };
   saveState(state);
   expect(loadState()).toEqual(state);
 });
@@ -18,7 +26,7 @@ test("round-trips state", () => {
 test.each([
   ["invalid json", "{nope"],
   ["json null", "null"],
-  ["wrong version", JSON.stringify({ version: 3, quarters: {} })],
+  ["wrong version", JSON.stringify({ version: 4, quarters: {} })],
   ["bad quarters", JSON.stringify({ version: 2, quarters: [] })],
   ["bad v1 quarters", JSON.stringify({ version: 1, quarters: [] })],
 ])("falls back to empty on %s", (_, raw) => {
@@ -37,8 +45,8 @@ test("sanitizes malformed quarters, goals and habits", () => {
         "2027-Q1": {
           theme: 5,
           goals: [
-            { id: "a", title: "ok", target: "5k", status: "done" },
-            { id: "b", status: "weird", target: 4 },
+            { id: "a", title: "ok", status: "done" },
+            { id: "b", status: "weird" },
             { title: "no id" },
             3,
           ],
@@ -53,8 +61,8 @@ test("sanitizes malformed quarters, goals and habits", () => {
   expect(q["2027-Q1"].theme).toBe("");
   expect(q["2027-Q1"].wins).toBe("w");
   expect(q["2027-Q1"].goals).toEqual([
-    { id: "a", title: "ok", target: "5k", status: "done" },
-    { id: "b", title: "", target: "", status: "not-started" },
+    { id: "a", title: "ok", status: "done" },
+    { id: "b", title: "", status: "not-started" },
   ]);
   expect(q["2027-Q1"].habits).toHaveLength(1);
   expect(q["2027-Q1"].habits[0].target).toBe(7);
@@ -74,7 +82,7 @@ test("tolerates non-array goals and missing weeks", () => {
   expect(q.habits[0].weeks).toHaveLength(13);
 });
 
-test("migrates a v1 fixture to v2 in place, preserving everything else", () => {
+test("migrates a v1 fixture to v3 in place, preserving everything else", () => {
   const weeks = [3, 2, ...Array(11).fill(0)];
   localStorage.setItem(
     STORAGE_KEY,
@@ -99,21 +107,63 @@ test("migrates a v1 fixture to v2 in place, preserving everything else", () => {
     }),
   );
   const migrated = loadState();
-  expect(migrated.version).toBe(2);
+  expect(migrated.version).toBe(3);
   expect(migrated.quarters["2026-Q4"]).toEqual({
     theme: "Focus",
     goals: [
-      { id: "a", title: "Finished", target: "", status: "done" },
-      { id: "b", title: "Flagged done", target: "", status: "done" },
-      { id: "c", title: "Started", target: "", status: "in-progress" },
-      { id: "d", title: "Idle", target: "", status: "not-started" },
-      { id: "e", title: "Garbage", target: "", status: "not-started" },
+      { id: "a", title: "Finished", status: "done" },
+      { id: "b", title: "Flagged done", status: "done" },
+      { id: "c", title: "Started", status: "in-progress" },
+      { id: "d", title: "Idle", status: "not-started" },
+      { id: "e", title: "Garbage", status: "not-started" },
     ],
     habits: [{ id: "h", name: "Gym", target: 3, weeks }],
     wins: "W",
     lessons: "L",
   });
   saveState(migrated);
-  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).version).toBe(2);
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).version).toBe(3);
   expect(loadState()).toEqual(migrated);
+});
+
+test("migrates a v2 fixture to v3 by discarding goal targets only", () => {
+  const weeks = [1, ...Array(12).fill(0)];
+  localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify({
+      version: 2,
+      quarters: {
+        "2026-Q4": {
+          theme: "T",
+          goals: [
+            { id: "a", title: "Run", target: "10k", status: "in-progress" },
+            { id: "b", title: "Save", target: "", status: "done" },
+          ],
+          habits: [{ id: "h", name: "Gym", target: 2, weeks }],
+          wins: "W",
+          lessons: "L",
+        },
+      },
+    }),
+  );
+  const migrated = loadState();
+  expect(migrated.version).toBe(3);
+  expect(migrated.quarters["2026-Q4"]).toEqual({
+    theme: "T",
+    goals: [
+      { id: "a", title: "Run", status: "in-progress" },
+      { id: "b", title: "Save", status: "done" },
+    ],
+    habits: [{ id: "h", name: "Gym", target: 2, weeks }],
+    wins: "W",
+    lessons: "L",
+  });
+});
+
+test("remembers the active tab and falls back to goals", () => {
+  expect(loadTab()).toBe("goals");
+  saveTab("review");
+  expect(loadTab()).toBe("review");
+  localStorage.setItem(TAB_KEY, "nope");
+  expect(loadTab()).toBe("goals");
 });

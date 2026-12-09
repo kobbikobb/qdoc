@@ -5,8 +5,18 @@ export type Row = { kind: RowKind; index: number };
 export type Cursor = { row: number; cell: number };
 export type Location = Row & { cell: number };
 
-export const GOAL_CELL = { status: 0, title: 1, target: 2 } as const;
+export const GOAL_CELL = { status: 0, title: 1 } as const;
 export const HABIT_CELL = { name: 0, target: 1, weeks: 2 } as const;
+
+export const TABS = ["theme", "goals", "habits", "review"] as const;
+export type Tab = (typeof TABS)[number];
+export const TAB_LABEL: Record<Tab, string> = {
+  theme: "Theme",
+  goals: "Goals",
+  habits: "Habits",
+  review: "Review",
+};
+export const DEFAULT_TAB: Tab = "goals";
 
 // Document order: theme, goals, habits, wins, lessons.
 export function rowsOf(q: Quarter): Row[] {
@@ -20,7 +30,7 @@ export function rowsOf(q: Quarter): Row[] {
 }
 
 export function cellCount(kind: RowKind): number {
-  if (kind === "goal") return 3;
+  if (kind === "goal") return 2;
   if (kind === "habit") return HABIT_CELL.weeks + WEEKS;
   return 1;
 }
@@ -41,21 +51,40 @@ export function rowIndex(q: Quarter, kind: RowKind, index: number): number {
   return rowsOf(q).findIndex((r) => r.kind === kind && r.index === index);
 }
 
-// First row of each non-empty section: theme, goals, habits, review.
-export function sectionStarts(q: Quarter): number[] {
-  const starts = [0];
-  let row = 1;
-  if (q.goals.length) starts.push(row);
-  row += q.goals.length;
-  if (q.habits.length) starts.push(row);
-  row += q.habits.length;
-  starts.push(row);
-  return starts;
+// Rows of a tab as an inclusive range of document-order indices; empty when hi < lo.
+export function tabRange(q: Quarter, tab: Tab): { lo: number; hi: number } {
+  const goals = q.goals.length;
+  const habits = q.habits.length;
+  switch (tab) {
+    case "theme":
+      return { lo: 0, hi: 0 };
+    case "goals":
+      return { lo: 1, hi: goals };
+    case "habits":
+      return { lo: 1 + goals, hi: goals + habits };
+    case "review":
+      return { lo: 1 + goals + habits, hi: 2 + goals + habits };
+  }
 }
 
-// Titles and names, goal target field, habit target select.
+// Keeps the cursor inside the tab; an empty tab parks it at the insertion point.
+export function clampToTab(q: Quarter, tab: Tab, c: Cursor): Cursor {
+  const { lo, hi } = tabRange(q, tab);
+  if (hi < lo) return { row: lo, cell: 0 };
+  const row = Math.min(Math.max(c.row, lo), hi);
+  const cell = Math.min(Math.max(c.cell, 0), cellCount(rowsOf(q)[row].kind) - 1);
+  return { row, cell };
+}
+
+// Location of the cursor, or null when the tab has no rows.
+export function locateIn(q: Quarter, tab: Tab, c: Cursor): Location | null {
+  const { lo, hi } = tabRange(q, tab);
+  return hi < lo ? null : locate(q, clampToTab(q, tab, c));
+}
+
+// Titles and names, habit target select.
 export function isEditableCell(kind: RowKind, cell: number): boolean {
-  if (kind === "goal") return cell >= GOAL_CELL.title;
+  if (kind === "goal") return cell === GOAL_CELL.title;
   if (kind === "habit") return cell <= HABIT_CELL.target;
   return cell === 0;
 }
@@ -68,19 +97,13 @@ export function isTextCell(loc: Location): boolean {
   return isEditableCell(loc.kind, loc.cell);
 }
 
-export function describe(q: Quarter, c: Cursor): string {
-  const loc = locate(q, c);
-  const cell = `cell ${loc.cell + 1}/${cellCount(loc.kind)}`;
-  switch (loc.kind) {
-    case "theme":
-      return "Theme";
-    case "goal":
-      return `Goal ${loc.index + 1}/${q.goals.length} · ${cell}`;
-    case "habit":
-      return `Habit ${loc.index + 1}/${q.habits.length} · ${cell}`;
-    case "wins":
-      return "Wins";
-    case "lessons":
-      return "Lessons";
-  }
+export function describe(q: Quarter, tab: Tab, c: Cursor): string {
+  const loc = locateIn(q, tab, c);
+  const label = TAB_LABEL[tab];
+  if (!loc) return `${label} · empty`;
+  const { lo, hi } = tabRange(q, tab);
+  const row = `${label} · row ${clampToTab(q, tab, c).row - lo + 1}/${hi - lo + 1}`;
+  return loc.kind === "goal" || loc.kind === "habit"
+    ? `${row} · cell ${loc.cell + 1}/${cellCount(loc.kind)}`
+    : row;
 }

@@ -14,18 +14,21 @@ import {
 import type { State } from "../storage";
 import {
   cellCount,
-  clampCursor,
+  clampToTab,
+  DEFAULT_TAB,
   HABIT_CELL,
   firstEditableCell,
   GOAL_CELL,
   isEditableCell,
   isTextCell,
-  locate,
+  locateIn,
   rowIndex,
   rowsOf,
-  sectionStarts,
+  TABS,
+  tabRange,
   type Cursor,
   type RowKind,
+  type Tab,
 } from "./cursor";
 
 export type Mode = "normal" | "insert" | "command";
@@ -33,6 +36,7 @@ export type Mode = "normal" | "insert" | "command";
 export type VimState = {
   data: State;
   key: QuarterKey;
+  tab: Tab;
   today: QuarterKey;
   cursor: Cursor;
   mode: Mode;
@@ -52,16 +56,18 @@ export type Action =
   | { type: "update"; fn: (q: Quarter) => Quarter }
   | { type: "focus"; row: number; cell: number; text: boolean }
   | { type: "blur" }
+  | { type: "tab"; tab: Tab }
   | { type: "goto"; key: QuarterKey };
 
 export type Result = { state: VimState; effects: Effect[]; handled: boolean };
 
 export const HISTORY_LIMIT = 100;
 
-export function initVim(data: State, today: QuarterKey): VimState {
-  return {
+export function initVim(data: State, today: QuarterKey, tab: Tab = DEFAULT_TAB): VimState {
+  const base: VimState = {
     data,
     key: today,
+    tab,
     today,
     cursor: { row: 0, cell: 0 },
     mode: "normal",
@@ -73,13 +79,14 @@ export function initVim(data: State, today: QuarterKey): VimState {
     future: [],
     insertBase: null,
   };
+  return { ...base, cursor: clampToTab(quarterOf(base), tab, base.cursor) };
 }
 
 export const quarterOf = (s: VimState): Quarter => s.data.quarters[s.key] ?? emptyQuarter();
 
 const withData = (s: VimState, data: State): VimState => {
   const next = { ...s, data };
-  return { ...next, cursor: clampCursor(quarterOf(next), s.cursor) };
+  return { ...next, cursor: clampToTab(quarterOf(next), next.tab, s.cursor) };
 };
 
 function setQuarter(s: VimState, fn: (q: Quarter) => Quarter): VimState {
@@ -140,6 +147,8 @@ export function reduce(s: VimState, action: Action): Result {
       );
       return result(action.text ? enterInsert(moved) : moved);
     }
+    case "tab":
+      return result(switchTab(s.mode === "insert" ? leaveInsert(s) : s, action.tab));
     case "blur":
       return result(s.mode === "insert" ? leaveInsert(s) : s);
     case "goto":
@@ -206,6 +215,8 @@ function onNormalKey(s: VimState, key: string, id: string): Result {
 
   if (prefix) return onPrefixed(clean, prefix, key, count ? k : undefined);
 
+  // A bare 1-4 switches tab; once a count is pending, digits extend it.
+  if (!count && /^[1-4]$/.test(key)) return result(switchTab(clean, TABS[Number(key) - 1]));
   if (/^[0-9]$/.test(key) && (key !== "0" || count)) {
     return result({ ...clean, pending: (count + key).slice(0, 4) });
   }
@@ -213,8 +224,8 @@ function onNormalKey(s: VimState, key: string, id: string): Result {
     return result({ ...clean, pending: count + key });
   }
 
-  const rows = rowsOf(quarterOf(s));
-  const loc = locate(quarterOf(s), s.cursor);
+  const { lo, hi } = tabRange(quarterOf(s), s.tab);
+  const loc = locateIn(quarterOf(s), s.tab, s.cursor);
   const moveRow = (to: number) => result(moveTo(clean, { row: to, cell: s.cursor.cell }));
   const moveCell = (to: number) => result(moveTo(clean, { row: s.cursor.row, cell: to }));
 
@@ -223,8 +234,8 @@ function onNormalKey(s: VimState, key: string, id: string): Result {
   if (RIGHT.has(key)) return moveCell(s.cursor.cell + k);
   if (LEFT.has(key)) return moveCell(s.cursor.cell - k);
   if (key === "0") return moveCell(0);
-  if (key === "$") return moveCell(cellCount(loc.kind) - 1);
-  if (key === "G") return moveRow(count ? k - 1 : rows.length - 1);
+  if (key === "$") return loc ? moveCell(cellCount(loc.kind) - 1) : result(clean);
+  if (key === "G") return moveRow(count ? lo + k - 1 : hi);
   if (key === "T") return result(withData({ ...clean, key: s.today }, s.data));
   if (key === ":") return result({ ...clean, mode: "command", command: "" });
   if (key === "?") return result({ ...clean, help: true });
@@ -233,7 +244,7 @@ function onNormalKey(s: VimState, key: string, id: string): Result {
   if (key === "o" || key === "O") return result(addRelative(clean, key === "o", id));
 
   if (key === "i" || key === "a") return startInsert(clean);
-  if (key === "Enter") return isTextCell(loc) ? startInsert(clean) : act(clean, k);
+  if (key === "Enter") return loc && isTextCell(loc) ? startInsert(clean) : act(clean, k);
   if (key === "x" || key === " ") return act(clean, k);
   if (key === "+" || key === "=") return result(adjust(clean, k));
   if (key === "-") return result(adjust(clean, -k));
@@ -242,31 +253,30 @@ function onNormalKey(s: VimState, key: string, id: string): Result {
 
 function onPrefixed(s: VimState, prefix: string, key: string, n: number | undefined) {
   const k = n ?? 1;
-  const rows = rowsOf(quarterOf(s));
-  const starts = sectionStarts(quarterOf(s));
-  const row = s.cursor.row;
+  const { lo } = tabRange(quarterOf(s), s.tab);
   if (prefix === "g") {
-    if (key === "g") return result(moveTo(s, { row: n ? n - 1 : 0, cell: s.cursor.cell }));
+    if (key === "g") return result(moveTo(s, { row: lo + (n ?? 1) - 1, cell: s.cursor.cell }));
     if (key === "t") return result(withData({ ...s, key: shiftQuarter(s.key, k) }, s.data));
     if (key === "T") return result(withData({ ...s, key: shiftQuarter(s.key, -k) }, s.data));
   }
-  if (prefix === "]" && key === "]") {
-    const to = starts.find((r) => r > row) ?? rows.length - 1;
-    return result(moveTo(s, { row: to, cell: s.cursor.cell }));
-  }
-  if (prefix === "[" && key === "[") {
-    const to = [...starts].reverse().find((r) => r < row) ?? 0;
-    return result(moveTo(s, { row: to, cell: s.cursor.cell }));
-  }
+  const tab = TABS.indexOf(s.tab);
+  if (prefix === "]" && key === "]") return result(switchTab(s, TABS[Math.min(tab + k, 3)]));
+  if (prefix === "[" && key === "[") return result(switchTab(s, TABS[Math.max(tab - k, 0)]));
   if (prefix === "c" && key === "c") return startInsert(s);
   if (prefix === "d" && key === "d") return result(deleteRow(s));
   return result(s);
+}
+
+function switchTab(s: VimState, tab: Tab): VimState {
+  const { lo } = tabRange(quarterOf(s), tab);
+  return { ...s, tab, cursor: { row: lo, cell: 0 } };
 }
 
 // Ctrl/Alt+Arrow in INSERT: save the field, move to the next editable one and stay in INSERT.
 function insertMove(s: VimState, dir: string): Result {
   const q = quarterOf(s);
   const rows = rowsOf(q);
+  const { lo, hi } = tabRange(q, s.tab);
   const step = dir === "Down" || dir === "Right" ? 1 : -1;
   let target: Cursor | null = null;
   if (dir === "Left" || dir === "Right") {
@@ -278,7 +288,7 @@ function insertMove(s: VimState, dir: string): Result {
       }
     }
   } else {
-    for (let r = s.cursor.row + step; r >= 0 && r < rows.length; r += step) {
+    for (let r = s.cursor.row + step; r >= lo && r <= hi; r += step) {
       const c = [...Array(cellCount(rows[r].kind)).keys()].find((c) =>
         isEditableCell(rows[r].kind, c),
       );
@@ -294,11 +304,12 @@ function insertMove(s: VimState, dir: string): Result {
 
 const moveTo = (s: VimState, c: Cursor): VimState => ({
   ...s,
-  cursor: clampCursor(quarterOf(s), c),
+  cursor: clampToTab(quarterOf(s), s.tab, c),
 });
 
 function startInsert(s: VimState): Result {
-  const loc = locate(quarterOf(s), s.cursor);
+  const loc = locateIn(quarterOf(s), s.tab, s.cursor);
+  if (!loc) return msg(s, "Nothing to edit here");
   if (loc.kind === "goal" && loc.cell === GOAL_CELL.status) {
     return result(enterInsert({ ...s, cursor: { row: s.cursor.row, cell: GOAL_CELL.title } }));
   }
@@ -309,7 +320,8 @@ function startInsert(s: VimState): Result {
 // x / Space / Enter on a non-text cell.
 function act(s: VimState, k: number): Result {
   const q = quarterOf(s);
-  const loc = locate(q, s.cursor);
+  const loc = locateIn(q, s.tab, s.cursor);
+  if (!loc) return msg(s, "Nothing to toggle here");
   if (loc.kind === "goal") {
     const g = q.goals[loc.index];
     return result(
@@ -335,8 +347,8 @@ function act(s: VimState, k: number): Result {
 
 function adjust(s: VimState, delta: number): VimState {
   const q = quarterOf(s);
-  const loc = locate(q, s.cursor);
-  if (loc.kind === "habit" && loc.cell < HABIT_CELL.weeks) {
+  const loc = locateIn(q, s.tab, s.cursor);
+  if (loc?.kind === "habit" && loc.cell < HABIT_CELL.weeks) {
     const h = q.habits[loc.index];
     return commit(s, (qq) => updateHabit(qq, h.id, { target: h.target + delta }));
   }
@@ -345,18 +357,19 @@ function adjust(s: VimState, delta: number): VimState {
 
 function deleteRow(s: VimState): VimState {
   const q = quarterOf(s);
-  const loc = locate(q, s.cursor);
-  if (loc.kind === "goal") return commit(s, (qq) => removeGoal(qq, q.goals[loc.index].id));
-  if (loc.kind === "habit") return commit(s, (qq) => removeHabit(qq, q.habits[loc.index].id));
+  const loc = locateIn(q, s.tab, s.cursor);
+  if (loc?.kind === "goal") return commit(s, (qq) => removeGoal(qq, q.goals[loc.index].id));
+  if (loc?.kind === "habit") return commit(s, (qq) => removeHabit(qq, q.habits[loc.index].id));
   return { ...s, message: "Only goals and habits can be deleted" };
 }
 
-// Inserts a goal or habit at `at` (clamped to the end) and edits its title.
+// Inserts a goal or habit at `at` (clamped to the end), switches to its tab and edits its title.
 function addRow(s: VimState, kind: "goal" | "habit", at: number, id: string): VimState {
+  const tabbed: VimState = { ...s, tab: kind === "goal" ? "goals" : "habits" };
   const q = quarterOf(s);
   const list = kind === "goal" ? q.goals : q.habits;
   const index = Math.min(at, list.length);
-  const next = commit(s, (qq) => {
+  const next = commit(tabbed, (qq) => {
     if (kind === "goal") {
       const goals = addGoal(qq, id).goals;
       return { ...qq, goals: move(goals, goals.length - 1, index) };
@@ -369,11 +382,14 @@ function addRow(s: VimState, kind: "goal" | "habit", at: number, id: string): Vi
 }
 
 function addRelative(s: VimState, below: boolean, id: string): VimState {
-  const loc = locate(quarterOf(s), s.cursor);
-  const kind: RowKind = loc.kind;
-  if (kind === "goal" || kind === "habit") return addRow(s, kind, loc.index + (below ? 1 : 0), id);
-  if (kind === "theme") return addRow(s, "goal", 0, id);
-  return addRow(s, "habit", Infinity, id);
+  const loc = locateIn(quarterOf(s), s.tab, s.cursor);
+  const kind: RowKind | null = loc?.kind ?? null;
+  if (loc && (kind === "goal" || kind === "habit")) {
+    return addRow(s, kind, loc.index + (below ? 1 : 0), id);
+  }
+  if (s.tab === "goals") return addRow(s, "goal", Infinity, id);
+  if (s.tab === "habits") return addRow(s, "habit", Infinity, id);
+  return { ...s, message: "Goals and habits are added on their own tabs" };
 }
 
 function move<T>(list: T[], from: number, to: number): T[] {
