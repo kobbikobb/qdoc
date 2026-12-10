@@ -211,7 +211,7 @@ describe("editing", () => {
     for (const tab of ["1", "4"]) {
       const s = run(run(seeded(), tab), "o");
       expect(s.mode).toBe("normal");
-      expect(s.message).toMatch(/own tabs/);
+      expect(s.message).toMatch(/Jump to Goals \(2\) or Habits \(3\)/);
       expect(quarterOf(s)).toEqual(quarterOf(seeded()));
     }
   });

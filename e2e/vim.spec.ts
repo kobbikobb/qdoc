@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
-test("populate a whole quarter with the keyboard only, switching tabs with 1-4", async ({
+test("populate a whole quarter with the keyboard only, jumping to sections with 1-4", async ({
   page,
 }) => {
   await page.goto("/");
@@ -10,7 +10,7 @@ test("populate a whole quarter with the keyboard only, switching tabs with 1-4",
   const mode = page.getByTestId("mode");
   const position = page.getByTestId("position");
   await expect(mode).toHaveText("-- NORMAL --");
-  await expect(page.getByRole("tab", { name: /Goals/ })).toHaveAttribute("aria-selected", "true");
+  await expect(position).toHaveText("Goals · empty");
   const kb = page.keyboard;
 
   await kb.type("1");
@@ -35,7 +35,8 @@ test("populate a whole quarter with the keyboard only, switching tabs with 1-4",
   await expect(page.getByRole("button", { name: "Goal 3 status: Not started" })).toBeVisible();
 
   await kb.type("3");
-  await expect(page.getByLabel("Goal 1 title")).toHaveCount(0);
+  await expect(page.getByLabel("Goal 1 title")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Habits" })).toBeFocused();
   await kb.type("oGym");
   await kb.press("Escape");
   await kb.type("ll");
@@ -61,10 +62,13 @@ test("populate a whole quarter with the keyboard only, switching tabs with 1-4",
   await kb.type("Start earlier");
   await kb.press("Escape");
   await kb.type("]]");
-  await expect(page.getByRole("tab", { name: /Review/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: "Review" })).toBeFocused();
 
   await page.reload();
-  await expect(page.getByRole("tab", { name: /Review/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: /Review/ })).toHaveAttribute(
+    "aria-current",
+    "location",
+  );
   await expect(page.getByLabel("Wins")).toHaveValue("Shipped it");
   await expect(page.getByLabel("Lessons")).toHaveValue("Start earlier");
   await expect(mode).toHaveText("-- NORMAL --");
@@ -113,7 +117,24 @@ test("help overlay, quarter switching and no horizontal overflow", async ({ page
   expect(overflow).toBe(false);
 });
 
-test("type through each tab with Ctrl/Alt+Arrow; tab edges are a no-op", async ({ page }) => {
+test("section shortcuts scroll the document, including an empty section", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 360 });
+  await page.goto("/");
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("Escape");
+  const review = page.getByRole("heading", { name: "Review" });
+  await expect(review).not.toBeInViewport();
+  await page.keyboard.press("4");
+  await expect(review).toBeFocused();
+  await expect(review).toBeInViewport();
+  await page.keyboard.press("2");
+  await expect(page.getByRole("heading", { name: "Goals" })).toBeInViewport();
+  await expect(page.getByTestId("position")).toHaveText("Goals · empty");
+});
+
+test("type through each section with Ctrl/Alt+Arrow without leaving the section", async ({
+  page,
+}) => {
   await page.goto("/");
   await page.getByRole("dialog").waitFor();
   await page.keyboard.press("Escape");
@@ -127,7 +148,7 @@ test("type through each tab with Ctrl/Alt+Arrow; tab edges are a no-op", async (
   await kb.press("Control+ArrowDown");
   await expect(mode).toHaveText("-- INSERT --");
   await kb.type(" 2");
-  await expect(page.getByRole("tab", { name: /Goals/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByLabel("Goal 2 title")).toBeFocused();
   await kb.press("Control+ArrowUp");
   await kb.type(" it");
   await kb.press("Alt+ArrowRight");
@@ -140,7 +161,7 @@ test("type through each tab with Ctrl/Alt+Arrow; tab edges are a no-op", async (
   await kb.press("Control+ArrowRight");
   await kb.type("5");
   await kb.press("Control+ArrowDown");
-  await expect(page.getByRole("tab", { name: /Habits/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByLabel("Habit 1 weekly target")).toBeFocused();
   await expect(page.getByLabel("Habit 1 weekly target")).toHaveValue("5");
   await kb.press("Escape");
 
@@ -227,7 +248,7 @@ test("carry over from the previous quarter with :carry", async ({ page }) => {
   const mode = page.getByTestId("mode");
   await expect(mode).toHaveText("-- NORMAL --");
   await expect(page.getByTestId("week")).toContainText(/Week \d+ of 13/);
-  await expect(page.getByText(/No goals yet — press o/)).toBeVisible();
+  await expect(page.getByText(/No goals yet — press 2 then o/)).toBeVisible();
   await page.keyboard.type("gT");
   await page.keyboard.type("oOpen goal");
   await page.keyboard.press("Escape");
@@ -247,7 +268,7 @@ test("keyboard polish: empty row cancel, yy/p, dot repeat, unknown key, ZZ expor
   await page.keyboard.press("Escape");
   const mode = page.getByTestId("mode");
   await expect(mode).toHaveText("-- NORMAL --");
-  await expect(page.getByText(/Keyboard-first: press \?/)).toBeVisible();
+  await expect(page.getByText(/Keyboard-first: 2 → o add goal/)).toBeVisible();
   await expect(page.getByText(/j\/k move/)).toBeVisible();
   await page.keyboard.type("o");
   await expect(page.getByText(/Esc done · Ctrl\/Alt\+↓ next/)).toBeVisible();

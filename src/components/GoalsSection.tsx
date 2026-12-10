@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import {
-  addGoal,
   cycleGoalStatus,
   goalSummary,
   removeGoal,
@@ -59,16 +58,18 @@ export function GoalsSection({
   update,
   focused,
   rowBase,
+  onAdd,
 }: {
   quarter: Quarter;
   update: Update;
   focused: Focus;
   rowBase: number;
+  onAdd: () => void;
 }) {
   const { done, inProgress, total } = goalSummary(quarter);
   return (
     <Section
-      title="Goals"
+      section="goals"
       aside={
         <span className="font-sans text-sm text-gray-500" aria-label="Goals done">
           {done}/{total} done · {inProgress} in progress
@@ -77,7 +78,8 @@ export function GoalsSection({
     >
       {quarter.goals.length === 0 && (
         <p className="font-sans text-gray-600">
-          No goals yet — press <kbd className="font-mono">o</kbd> to add your first. Aim for 3–5.
+          No goals yet — press <kbd className="font-mono">2</kbd> then{" "}
+          <kbd className="font-mono">o</kbd> to add your first. Aim for 3–5.
         </p>
       )}
       <ul className="flex flex-col gap-1">
@@ -123,10 +125,7 @@ export function GoalsSection({
       {quarter.goals.length > 5 && (
         <p className="font-sans text-sm text-amber-800">Fewer goals get finished.</p>
       )}
-      <button
-        onClick={() => update((q) => addGoal(q, crypto.randomUUID()))}
-        className={`${smallButton} self-start`}
-      >
+      <button onClick={onAdd} className={`${smallButton} self-start`}>
         + Add goal
       </button>
     </Section>

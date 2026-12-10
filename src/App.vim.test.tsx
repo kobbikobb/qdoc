@@ -73,7 +73,7 @@ test("quarter switching, undo and the export command", async () => {
   render(<App today={today} autoWizard={false} />);
   await user.keyboard("gt");
   expect(screen.getByText("Q2 2027")).toBeTruthy();
-  expect(screen.getByRole("tab", { name: /Goals/ }).getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByTestId("position").textContent).toBe("Goals · empty");
   await user.keyboard("T");
   expect(screen.getByText("Q1 2027")).toBeTruthy();
   await user.keyboard("oA{Escape}dd");
@@ -108,21 +108,22 @@ test("clicking a text field enters INSERT and clicking elsewhere returns to NORM
   expect(mode()).toBe("-- NORMAL --");
 });
 
-test("tab keys: 1-4 and ]] [[ switch tabs, counts keep extending", async () => {
+test("1-4 and ]] [[ jump to section headings, counts keep extending", async () => {
   const user = userEvent.setup();
   render(<App today={today} autoWizard={false} />);
-  const selected = () => screen.getByRole("tab", { selected: true }).textContent;
+  const heading = () => document.activeElement?.textContent;
   await user.keyboard("4");
-  expect(selected()).toBe("4Review");
+  expect(heading()).toBe("Review");
   await user.keyboard("[[[[");
-  expect(selected()).toBe("3Habits");
+  expect(heading()).toBe("Habits");
+  expect(screen.getByTestId("position").textContent).toBe("Habits · empty");
   await user.keyboard("]]]]");
-  expect(selected()).toBe("4Review");
+  expect(heading()).toBe("Review");
   await user.keyboard("51");
   expect(screen.getByTestId("pending").textContent).toBe("51");
-  expect(selected()).toBe("4Review");
+  expect(heading()).toBe("Review");
   await user.keyboard("{Escape}1");
-  expect(selected()).toBe("1Theme");
+  expect(heading()).toBe("Theme");
   expect(screen.getByTestId("position").textContent).toBe("Theme · row 1/1");
 });
 

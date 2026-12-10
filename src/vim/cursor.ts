@@ -67,6 +67,13 @@ export function tabRange(q: Quarter, tab: Tab): { lo: number; hi: number } {
   }
 }
 
+export function tabForRow(q: Quarter, row: number): Tab {
+  if (row <= 0) return "theme";
+  if (row <= q.goals.length) return "goals";
+  if (row <= q.goals.length + q.habits.length) return "habits";
+  return "review";
+}
+
 // Keeps the cursor inside the tab; an empty tab parks it at the insertion point.
 export function clampToTab(q: Quarter, tab: Tab, c: Cursor): Cursor {
   const { lo, hi } = tabRange(q, tab);

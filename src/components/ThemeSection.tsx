@@ -11,7 +11,7 @@ export function ThemeSection({
   focused: boolean;
 }) {
   return (
-    <Section title="Theme">
+    <Section section="theme">
       <input
         aria-label="Theme"
         data-pos="0:0"

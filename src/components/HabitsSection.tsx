@@ -1,5 +1,4 @@
 import {
-  addHabit,
   cycleWeek,
   isWeekMet,
   MAX_TARGET,
@@ -43,15 +42,17 @@ export function HabitsSection({
   focused,
   rowBase,
   progress,
+  onAdd,
 }: {
   quarter: Quarter;
   update: Update;
   focused: Focus;
   rowBase: number;
   progress: Progress;
+  onAdd: () => void;
 }) {
   return (
-    <Section title="Habits">
+    <Section section="habits">
       <div className="hidden items-center gap-4 lg:flex" aria-hidden="true">
         <div className="w-96 shrink-0" />
         <div className="grid flex-1 grid-cols-13 gap-1 pb-0.5 font-sans">
@@ -60,7 +61,8 @@ export function HabitsSection({
       </div>
       {quarter.habits.length === 0 && (
         <p className="font-sans text-gray-600">
-          No habits yet — press <kbd className="font-mono">o</kbd> to add one. Start with 1–3.
+          No habits yet — press <kbd className="font-mono">3</kbd> then{" "}
+          <kbd className="font-mono">o</kbd> to add one. Start with 1–3.
         </p>
       )}
       <ul className="flex flex-col gap-3">
@@ -140,10 +142,7 @@ export function HabitsSection({
           );
         })}
       </ul>
-      <button
-        onClick={() => update((q) => addHabit(q, crypto.randomUUID()))}
-        className={`${smallButton} self-start`}
-      >
+      <button onClick={onAdd} className={`${smallButton} self-start`}>
         + Add habit
       </button>
     </Section>
