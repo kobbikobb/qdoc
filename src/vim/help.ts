@@ -30,7 +30,7 @@ export const HELP: HelpGroup[] = [
     keys: [
       ["i  a  Enter  cc", "edit the text field (INSERT)"],
       ["Esc  Ctrl-[", "leave INSERT / cancel"],
-      ["Ctrl/Alt + ↓ ↑  or  J K", "INSERT: save, next / previous row in the tab"],
+      ["↓ ↑  Ctrl/Alt + ↓ ↑  or  J K", "INSERT: save, next / previous row in the tab"],
       ["Ctrl/Alt + → ←  or  L H", "INSERT: next / previous field in the row"],
       ["o / O", "new goal / habit below / above (Goals, Habits tabs)"],
       ["dd", "delete goal or habit"],
@@ -53,6 +53,7 @@ export const HELP: HelpGroup[] = [
       [":q", "nothing to quit — data is saved automatically"],
       [":goal  :habit", "append a goal / habit"],
       [":carry", "copy open goals + habits from the previous quarter"],
+      [":wizard", "start the setup wizard (mission templates)"],
       [":export json  :import", "backup all data / restore a backup"],
       [":help  ?", "show this help"],
     ],

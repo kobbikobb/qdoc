@@ -4,12 +4,14 @@ import { GoalsSection } from "./components/GoalsSection";
 import { HabitsSection } from "./components/HabitsSection";
 import { QuarterSwitcher } from "./components/QuarterSwitcher";
 import { ReviewSection } from "./components/ReviewSection";
+import { Wizard } from "./components/Wizard";
 import { ThemeSection } from "./components/ThemeSection";
 import { quarterToMarkdown } from "./export";
 import {
   currentQuarterKey,
   emptyQuarter,
   formatQuarterKey,
+  carryOver,
   hasCarryOver,
   isBlank,
   quarterProgress,
@@ -69,7 +71,13 @@ const isInteractive = (el: Element | null) =>
   el instanceof HTMLSelectElement ||
   el instanceof HTMLInputElement;
 
-export function App({ today = new Date() }: { today?: Date }) {
+export function App({
+  today = new Date(),
+  autoWizard = true,
+}: {
+  today?: Date;
+  autoWizard?: boolean;
+}) {
   const current = currentQuarterKey(today);
   const [loaded] = useState(loadInitialState);
   const [vim, dispatch] = useVim(() => initVim(loaded.state, current, loadTab()));
@@ -82,10 +90,22 @@ export function App({ today = new Date() }: { today?: Date }) {
   const progress = quarterProgress(key, today);
   const prevKey = shiftQuarter(key, -1);
   const [dismissedCarry, setDismissedCarry] = useState<string[]>([]);
+  const prevQuarter = vim.data.quarters[prevKey] ?? emptyQuarter();
+  const [wizardManual, setWizardManual] = useState(false);
+  const [wizardDismissed, setWizardDismissed] = useState<string[]>([]);
+  const wizardOpen =
+    wizardManual ||
+    (autoWizard && progress.phase !== "past" && isBlank(quarter) && !wizardDismissed.includes(key));
+  const wizardRef = useRef(wizardOpen);
+  useEffect(() => {
+    wizardRef.current = wizardOpen;
+  }, [wizardOpen]);
+  const closeWizard = () => {
+    setWizardManual(false);
+    setWizardDismissed((d) => [...d, key]);
+  };
   const offerCarry =
-    isBlank(quarter) &&
-    hasCarryOver(vim.data.quarters[prevKey] ?? emptyQuarter()) &&
-    !dismissedCarry.includes(key);
+    !wizardOpen && isBlank(quarter) && hasCarryOver(prevQuarter) && !dismissedCarry.includes(key);
   const [notice, setNotice] = useState(loaded.notice);
   const [hintsSeen, setHintsSeen] = useState(() => loadFlag(SEEN_HINTS_KEY));
   const keyCount = useRef(0);
@@ -141,6 +161,7 @@ export function App({ today = new Date() }: { today?: Date }) {
     const onKeyDown = (e: KeyboardEvent) => {
       const k = eventToKey(e);
       if (!k) return;
+      if (wizardRef.current) return;
       if (pendingRef.current) {
         if (k === "Escape") setPendingImport(null);
         return;
@@ -166,6 +187,7 @@ export function App({ today = new Date() }: { today?: Date }) {
             state.key,
             quarterToMarkdown(state.key, quarterOf(state), todayRef.current),
           );
+        else if (effect.type === "wizard") setWizardManual(true);
         else if (effect.type === "export-json") downloadJson(state.data);
         else fileInput.current?.click();
       }
@@ -234,7 +256,7 @@ export function App({ today = new Date() }: { today?: Date }) {
             {progress.label}
           </span>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <QuarterSwitcher
             value={key}
             current={current}
@@ -245,6 +267,13 @@ export function App({ today = new Date() }: { today?: Date }) {
             className="rounded-md bg-gray-900 px-3 py-1.5 text-sm text-white hover:bg-gray-700 coarse:min-h-11"
           >
             Download .md
+          </button>
+          <button
+            onClick={() => setWizardManual(true)}
+            title="Start from a template (:wizard)"
+            className={smallButton}
+          >
+            Wizard
           </button>
           <button
             onClick={() => downloadJson(vim.data)}
@@ -387,6 +416,30 @@ export function App({ today = new Date() }: { today?: Date }) {
         vim={vim}
         onHelp={() => dispatch({ type: "key", key: "?", id: "" })}
       />
+      {wizardOpen && (
+        <Wizard
+          quarterKey={key}
+          prevKey={prevKey}
+          carry={
+            isBlank(quarter) && hasCarryOver(prevQuarter)
+              ? {
+                  goals: carryOver(prevQuarter, () => "").goals.length,
+                  habits: prevQuarter.habits.length,
+                }
+              : null
+          }
+          replacing={!isBlank(quarter)}
+          onCarry={() => {
+            dispatch({ type: "carry", id: crypto.randomUUID() });
+            closeWizard();
+          }}
+          onApply={(fn) => {
+            update(fn);
+            dispatch({ type: "tab", tab: "goals" });
+          }}
+          onClose={closeWizard}
+        />
+      )}
       {vim.help && <HelpOverlay onClose={() => dispatch({ type: "key", key: "Escape", id: "" })} />}
     </main>
   );

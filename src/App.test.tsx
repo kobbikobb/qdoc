@@ -19,7 +19,7 @@ const openTab = (name: string | RegExp) => userEvent.click(screen.getByRole("tab
 beforeEach(() => localStorage.clear());
 
 test("tabs: goals by default, one panel at a time, mouse switching persists", async () => {
-  const { unmount } = render(<App today={today} />);
+  const { unmount } = render(<App today={today} autoWizard={false} />);
   expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
     "1Theme",
     "2Goals",
@@ -34,12 +34,12 @@ test("tabs: goals by default, one panel at a time, mouse switching persists", as
   await openTab(/Habits/);
   expect(screen.queryByLabelText("Goal 1 title")).toBeNull();
   unmount();
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   expect(screen.getByRole("tab", { name: /Habits/ }).getAttribute("aria-selected")).toBe("true");
 });
 
 test("defaults to the current quarter and edits theme and review", async () => {
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   expect(screen.getByText("Q1 2027")).toBeTruthy();
   await openTab(/Theme/);
   await userEvent.type(screen.getByLabelText("Theme"), "Focus");
@@ -50,7 +50,7 @@ test("defaults to the current quarter and edits theme and review", async () => {
 });
 
 test("adds, edits, completes and deletes a goal", async () => {
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   await userEvent.click(screen.getByRole("button", { name: "+ Add goal" }));
   await userEvent.type(screen.getByLabelText("Goal 1 title"), "Run");
   expect(saved().goals[0]).toMatchObject({ title: "Run", status: "not-started" });
@@ -67,7 +67,7 @@ test("adds, edits, completes and deletes a goal", async () => {
 });
 
 test("adds a habit, ticks weeks, changes target and deletes", async () => {
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   await openTab(/Habits/);
   await userEvent.click(screen.getByRole("button", { name: "+ Add habit" }));
   await userEvent.type(screen.getByLabelText("Habit 1 name"), "Gym");
@@ -82,7 +82,7 @@ test("adds a habit, ticks weeks, changes target and deletes", async () => {
 });
 
 test("switches quarters independently and returns to today", async () => {
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   await openTab(/Theme/);
   await userEvent.type(screen.getByLabelText("Theme"), "Now");
   await userEvent.click(screen.getByRole("button", { name: "Next quarter" }));
@@ -99,7 +99,7 @@ test("download exports the current quarter as qdoc.md", async () => {
   URL.createObjectURL = vi.fn(() => "blob:x");
   URL.revokeObjectURL = vi.fn();
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   await userEvent.click(screen.getByRole("button", { name: "Download .md" }));
   expect(click).toHaveBeenCalledOnce();
   expect(URL.createObjectURL).toHaveBeenCalledOnce();
@@ -109,7 +109,7 @@ test("a failing save shows an alert and does not crash", async () => {
   const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
     throw new Error("quota");
   });
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   await userEvent.click(screen.getByRole("button", { name: "+ Add goal" }));
   expect(screen.getByRole("alert").textContent).toContain("Not saved");
   spy.mockRestore();
@@ -117,7 +117,7 @@ test("a failing save shows an alert and does not crash", async () => {
 
 test("corrupt data is kept aside and not overwritten until the user edits", async () => {
   localStorage.setItem(STORAGE_KEY, "{nope");
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   expect(screen.getByText(/could not be read/)).toBeTruthy();
   expect(localStorage.getItem(STORAGE_KEY)).toBe("{nope");
   await userEvent.click(screen.getByRole("button", { name: "+ Add goal" }));
@@ -126,7 +126,7 @@ test("corrupt data is kept aside and not overwritten until the user edits", asyn
 });
 
 test("changes from another tab are loaded and not written back", async () => {
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   const other = {
     version: 3,
     quarters: { "2027-Q1": { goals: [{ id: "g", title: "Remote", status: "done" }] } },
@@ -142,7 +142,7 @@ test("changes from another tab are loaded and not written back", async () => {
 });
 
 test("import asks for confirmation before replacing data", async () => {
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   const input = screen.getByLabelText("Import backup file");
   const bad = new File(["{nope"], "x.json", { type: "application/json" });
   await userEvent.upload(input, bad);
@@ -173,7 +173,7 @@ test("backup and :export json download all data; the help button opens help", as
   URL.revokeObjectURL = vi.fn();
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   click.mockClear();
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   await userEvent.click(screen.getByRole("button", { name: "Backup" }));
   (document.activeElement as HTMLElement).blur();
   await userEvent.keyboard(":export json{Enter}");
@@ -185,7 +185,7 @@ test("backup and :export json download all data; the help button opens help", as
 });
 
 test("header shows the week; past and future quarters say so", async () => {
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   expect(screen.getByTestId("week").textContent).toBe("Week 6 of 13");
   await userEvent.click(screen.getByRole("button", { name: "Previous quarter" }));
   expect(screen.getByTestId("week").textContent).toBe("Ended");
@@ -195,7 +195,7 @@ test("header shows the week; past and future quarters say so", async () => {
 });
 
 test("habits show met-of-elapsed, empty states, and the goals hint", async () => {
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   expect(screen.getByText(/No goals yet — press/)).toBeTruthy();
   for (let i = 0; i < 6; i++)
     await userEvent.click(screen.getByRole("button", { name: "+ Add goal" }));
@@ -218,7 +218,7 @@ test("offers to carry over from the previous quarter", async () => {
       quarters: { "2026-Q4": { goals: [{ id: "g", title: "Old goal", status: "in-progress" }] } },
     }),
   );
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   expect(screen.getByText(/Carry over from Q4 2026\?/)).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Not now" }));
   expect(screen.queryByText(/Carry over from/)).toBeNull();
@@ -237,25 +237,25 @@ test("the carry prompt button copies and then disappears", async () => {
       quarters: { "2026-Q4": { goals: [{ id: "g", title: "Old", status: "not-started" }] } },
     }),
   );
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   await userEvent.click(screen.getByRole("button", { name: "Carry over" }));
   expect(screen.queryByText(/Carry over from/)).toBeNull();
   expect(saved().goals).toHaveLength(1);
 });
 
 test("first-run banner is dismissible and stays dismissed", async () => {
-  const { unmount } = render(<App today={today} />);
+  const { unmount } = render(<App today={today} autoWizard={false} />);
   expect(screen.getByText(/Keyboard-first: press \? for keys/)).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Got it" }));
   expect(screen.queryByText(/Keyboard-first/)).toBeNull();
   expect(loadFlag(BANNER_KEY)).toBe(true);
   unmount();
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   expect(screen.queryByText(/Keyboard-first/)).toBeNull();
 });
 
 test("status line hints: INSERT always, NORMAL until the user has used keys a while", async () => {
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   expect(screen.getByText(/j\/k move · i edit/)).toBeTruthy();
   await userEvent.keyboard("o");
   expect(screen.getByText("Esc done · Ctrl/Alt+↓ next · Ctrl/Alt+→ field")).toBeTruthy();
@@ -274,7 +274,7 @@ test("exports are named after the quarter and the message says so", async () => 
   ) {
     names.push(this.download);
   });
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   await userEvent.keyboard(":wq{Enter}");
   expect(names).toEqual(["qdoc-2027-Q1.md"]);
   expect(screen.getByText("Exported qdoc-2027-Q1.md")).toBeTruthy();
@@ -283,7 +283,46 @@ test("exports are named after the quarter and the message says so", async () => 
 });
 
 test("help starts with a quick start", async () => {
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   await userEvent.keyboard("?");
   expect(screen.getByText("Quick start")).toBeTruthy();
+});
+
+test("a blank quarter opens the wizard; picking a mission fills theme, goals and habits", async () => {
+  const user = userEvent.setup();
+  render(<App today={today} />);
+  const dialog = screen.getByRole("dialog", { name: "Quarter setup wizard" });
+  expect(dialog.textContent).toContain("primary mission");
+  expect(dialog.textContent).not.toContain("Copy from");
+  await user.keyboard("{ArrowDown}{Enter}");
+  expect(screen.getByRole("heading", { name: "Get stronger" })).toBeTruthy();
+  await user.click(screen.getByLabelText("Goal 1").closest("label")!.querySelector("input")!);
+  await user.click(screen.getByRole("button", { name: "Use this plan" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(saved().theme).toBe("Strength first");
+  expect(saved().goals).toHaveLength(2);
+  expect(saved().habits[0]).toMatchObject({ name: "Strength training", target: 3 });
+});
+
+test("Esc skips the wizard, :wizard restarts it, and a previous quarter can be copied", async () => {
+  const user = userEvent.setup();
+  const state = emptyState();
+  state.quarters["2026-Q4"] = {
+    theme: "",
+    goals: [{ id: "g", title: "Ship", status: "in-progress" }],
+    habits: [{ id: "h", name: "Gym", target: 3, weeks: Array(13).fill(1) }],
+    wins: "",
+    lessons: "",
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  render(<App today={today} />);
+  expect(screen.getByRole("button", { name: /Copy from Q4 2026/ })).toBeTruthy();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await user.keyboard(":wizard{Enter}");
+  await user.click(screen.getByRole("button", { name: /Copy from Q4 2026/ }));
+  expect(saved().goals).toMatchObject([{ title: "Ship", status: "not-started" }]);
+  expect(saved().habits[0].name).toBe("Gym");
+  await user.click(screen.getByRole("button", { name: "Wizard" }));
+  expect(screen.queryByRole("button", { name: /Copy from/ })).toBeNull();
 });
