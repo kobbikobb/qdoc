@@ -204,7 +204,10 @@ export function App({
 
   const loc = locateIn(quarter, vim.tab, cursor);
   const hasRow = loc !== null;
+  const previousKey = useRef(key);
   useEffect(() => {
+    const changedQuarter = previousKey.current !== key;
+    previousKey.current = key;
     const el = hasRow
       ? document.querySelector<HTMLElement>(`[data-pos="${cursor.row}:${cursor.cell}"]`)
       : null;
@@ -222,7 +225,7 @@ export function App({
     ) {
       document.activeElement.blur();
     }
-    el?.scrollIntoView?.({ block: "nearest" });
+    if (!changedQuarter) el?.scrollIntoView?.({ block: "nearest" });
   }, [mode, vim.tab, cursor.row, cursor.cell, hasRow, key]);
 
   const onFocus = (e: FocusEvent) => {

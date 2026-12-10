@@ -130,6 +130,11 @@ test("section shortcuts scroll the document, including an empty section", async 
   await page.keyboard.press("2");
   await expect(page.getByRole("heading", { name: "Goals" })).toBeInViewport();
   await expect(page.getByTestId("position")).toHaveText("Goals · empty");
+
+  await page.keyboard.press("4");
+  const previous = page.getByRole("button", { name: "Previous quarter" });
+  await previous.click();
+  await expect(previous).toBeInViewport();
 });
 
 test("type through each section with Ctrl/Alt+Arrow without leaving the section", async ({
