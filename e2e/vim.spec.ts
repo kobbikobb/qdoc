@@ -5,6 +5,8 @@ test("populate a whole quarter with the keyboard only, switching tabs with 1-4",
   page,
 }) => {
   await page.goto("/");
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("Escape");
   const mode = page.getByTestId("mode");
   const position = page.getByTestId("position");
   await expect(mode).toHaveText("-- NORMAL --");
@@ -91,12 +93,16 @@ test("populate a whole quarter with the keyboard only, switching tabs with 1-4",
 test("help overlay, quarter switching and no horizontal overflow", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 });
   await page.goto("/");
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("Escape");
   await expect(page.getByTestId("mode")).toHaveText("-- NORMAL --");
   await page.keyboard.type("?");
   await expect(page.getByRole("dialog", { name: "Keyboard help" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.keyboard.type("gt");
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("Escape");
   await expect(page.getByText(/^Q[1-4] \d{4}$/)).toBeVisible();
   await page.keyboard.type("T");
   await page.keyboard.type("3");
@@ -109,6 +115,8 @@ test("help overlay, quarter switching and no horizontal overflow", async ({ page
 
 test("type through each tab with Ctrl/Alt+Arrow; tab edges are a no-op", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("Escape");
   const mode = page.getByTestId("mode");
   await expect(mode).toHaveText("-- NORMAL --");
   const kb = page.keyboard;
@@ -152,6 +160,8 @@ test("type through each tab with Ctrl/Alt+Arrow; tab edges are a no-op", async (
 
 test("Ctrl/Alt+J K H L navigate in INSERT mode", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("Escape");
   const mode = page.getByTestId("mode");
   await expect(mode).toHaveText("-- NORMAL --");
   const kb = page.keyboard;
@@ -173,6 +183,8 @@ test("Ctrl/Alt+J K H L navigate in INSERT mode", async ({ page }) => {
 
 test("backup downloads JSON, corrupt data is kept aside, :import restores", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("Escape");
   const mode = page.getByTestId("mode");
   await expect(mode).toHaveText("-- NORMAL --");
   await page.keyboard.type("oKept goal");
@@ -187,6 +199,8 @@ test("backup downloads JSON, corrupt data is kept aside, :import restores", asyn
 
   await page.evaluate(() => localStorage.setItem("qdoc:state", "{broken"));
   await page.reload();
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("Escape");
   await expect(page.getByText(/could not be read/)).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("qdoc:state"))).toBe("{broken");
 
@@ -208,6 +222,8 @@ test("backup downloads JSON, corrupt data is kept aside, :import restores", asyn
 
 test("carry over from the previous quarter with :carry", async ({ page }) => {
   await page.goto("/");
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("Escape");
   const mode = page.getByTestId("mode");
   await expect(mode).toHaveText("-- NORMAL --");
   await expect(page.getByTestId("week")).toContainText(/Week \d+ of 13/);
@@ -227,6 +243,8 @@ test("keyboard polish: empty row cancel, yy/p, dot repeat, unknown key, ZZ expor
   page,
 }) => {
   await page.goto("/");
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("Escape");
   const mode = page.getByTestId("mode");
   await expect(mode).toHaveText("-- NORMAL --");
   await expect(page.getByText(/Keyboard-first: press \?/)).toBeVisible();

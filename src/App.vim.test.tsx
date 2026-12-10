@@ -12,7 +12,7 @@ beforeEach(() => localStorage.clear());
 
 test("populates a quarter using only the keyboard", async () => {
   const user = userEvent.setup();
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   expect(mode()).toBe("-- NORMAL --");
 
   await user.keyboard("1iFocus{Escape}");
@@ -38,7 +38,7 @@ test("populates a quarter using only the keyboard", async () => {
 
 test("typing in INSERT never triggers commands; pending and help are shown", async () => {
   const user = userEvent.setup();
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   await user.keyboard("1i");
   expect(mode()).toBe("-- INSERT --");
   await user.keyboard("jjdd??:");
@@ -53,7 +53,7 @@ test("typing in INSERT never triggers commands; pending and help are shown", asy
 
 test("Ctrl/Alt+Arrow types through fields without leaving INSERT", async () => {
   const user = userEvent.setup();
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   await user.keyboard("oGoal{Alt>}{ArrowDown}{/Alt}");
   expect(document.activeElement).toBe(screen.getByLabelText("Goal 1 title"));
   await user.keyboard("{Control>}j{/Control}{Control>}j{/Control}");
@@ -70,7 +70,7 @@ test("quarter switching, undo and the export command", async () => {
   URL.revokeObjectURL = vi.fn();
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   const user = userEvent.setup();
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   await user.keyboard("gt");
   expect(screen.getByText("Q2 2027")).toBeTruthy();
   expect(screen.getByRole("tab", { name: /Goals/ }).getAttribute("aria-selected")).toBe("true");
@@ -87,7 +87,7 @@ test("quarter switching, undo and the export command", async () => {
 
 test("leaves browser shortcuts and native control activation alone", async () => {
   const user = userEvent.setup();
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   await user.keyboard("{Control>}c{/Control}");
   expect(screen.getByTestId("pending").textContent).toBe("");
   await user.keyboard("{Tab}");
@@ -100,7 +100,7 @@ test("leaves browser shortcuts and native control activation alone", async () =>
 
 test("clicking a text field enters INSERT and clicking elsewhere returns to NORMAL", async () => {
   const user = userEvent.setup();
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   await user.keyboard("1");
   await user.click(screen.getByLabelText("Theme"));
   expect(mode()).toBe("-- INSERT --");
@@ -110,7 +110,7 @@ test("clicking a text field enters INSERT and clicking elsewhere returns to NORM
 
 test("tab keys: 1-4 and ]] [[ switch tabs, counts keep extending", async () => {
   const user = userEvent.setup();
-  render(<App today={today} />);
+  render(<App today={today} autoWizard={false} />);
   const selected = () => screen.getByRole("tab", { selected: true }).textContent;
   await user.keyboard("4");
   expect(selected()).toBe("4Review");
@@ -124,4 +124,16 @@ test("tab keys: 1-4 and ]] [[ switch tabs, counts keep extending", async () => {
   await user.keyboard("{Escape}1");
   expect(selected()).toBe("1Theme");
   expect(screen.getByTestId("position").textContent).toBe("Theme · row 1/1");
+});
+
+test("Down/Ctrl-Down in INSERT on a new habit moves on instead of doing nothing", async () => {
+  const user = userEvent.setup();
+  render(<App today={today} autoWizard={false} />);
+  await user.keyboard("3oGym{ArrowDown}");
+  expect(screen.getByTestId("position").textContent).toBe("Habits · row 1/1 · cell 2/15");
+  await user.keyboard("{Escape}");
+  await user.keyboard("oRun{Escape}ggi{ArrowDown}");
+  expect(screen.getByLabelText("Habit 2 name")).toBe(document.activeElement);
+  await user.keyboard("{Alt>}{ArrowUp}{/Alt}");
+  expect(screen.getByLabelText("Habit 1 name")).toBe(document.activeElement);
 });

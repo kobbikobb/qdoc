@@ -5,6 +5,8 @@ test("fill in a quarter with the mouse, persist across reload, download markdown
   page,
 }) => {
   await page.goto("/");
+  await page.getByRole("dialog").waitFor();
+  await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: /Theme/ }).click();
   await page.getByLabel("Theme", { exact: true }).fill("Deep work");
 

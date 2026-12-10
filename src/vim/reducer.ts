@@ -60,7 +60,8 @@ export type VimState = {
   yank: { kind: "goal"; goal: Goal } | { kind: "habit"; habit: Habit } | null;
 };
 
-export type Effect = { type: "export" } | { type: "export-json" } | { type: "import" };
+export type Effect =
+  { type: "export" } | { type: "export-json" } | { type: "import" } | { type: "wizard" };
 
 export type Action =
   | { type: "key"; key: string; id: string }
@@ -218,6 +219,12 @@ function onKey(s: VimState, key: string, id: string): Result {
   const nav = ARROW_NAV.exec(key);
   if (nav) return s.mode === "insert" ? insertMove(s, nav[2]) : result(s, false);
   if (s.mode === "insert") {
+    // Plain Up/Down leave single-line text fields like Ctrl/Alt+Up/Down; selects keep their own.
+    if (key === "ArrowDown" || key === "ArrowUp") {
+      const loc = locateIn(quarterOf(s), s.tab, s.cursor);
+      const select = loc?.kind === "habit" && loc.cell === HABIT_CELL.target;
+      if (loc && isTextCell(loc) && !select) return insertMove(s, key.slice(5));
+    }
     if (key === "Escape" || key === "ctrl-[") return result(escapeInsert(s));
     return result(s, false);
   }
@@ -252,6 +259,8 @@ function runCommand(s: VimState, cmd: string, id: string): Result {
       ]);
     case "import":
       return result(s, true, [{ type: "import" }]);
+    case "wizard":
+      return result(s, true, [{ type: "wizard" }]);
     case "help":
     case "h":
       return result({ ...s, help: true });
@@ -449,6 +458,10 @@ function insertMove(s: VimState, dir: string): Result {
         break;
       }
     }
+  }
+  // At the first/last row, Down/Up fall back to the next/previous field (name -> target).
+  if (!target && (dir === "Down" || dir === "Up")) {
+    return insertMove(s, dir === "Down" ? "Right" : "Left");
   }
   if (!target) return result(s, false);
   return result(enterInsert({ ...leaveInsert(s), cursor: target }));
