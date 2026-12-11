@@ -127,6 +127,16 @@ test("1-4 and ]] [[ jump to section headings, counts keep extending", async () =
   expect(screen.getByTestId("position").textContent).toBe("Theme · row 1/1");
 });
 
+test("deleting a goal does not move the Vim cursor to a different habit", async () => {
+  const user = userEvent.setup();
+  render(<App today={today} autoWizard={false} />);
+  await user.keyboard("2oRun{Escape}3oWalk{Escape}oRead{Escape}3");
+  await user.click(screen.getByRole("button", { name: "Delete goal 1" }));
+  expect(screen.getByTestId("position").textContent).toBe("Habits · row 1/2 · cell 1/15");
+  await user.keyboard("dd");
+  expect(saved().habits.map((habit) => habit.name)).toEqual(["Read"]);
+});
+
 test("Down/Ctrl-Down in INSERT on a new habit moves on instead of doing nothing", async () => {
   const user = userEvent.setup();
   render(<App today={today} autoWizard={false} />);

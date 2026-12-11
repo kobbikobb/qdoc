@@ -109,7 +109,11 @@ export const quarterOf = (s: VimState): Quarter => s.data.quarters[s.key] ?? emp
 
 const withData = (s: VimState, data: State): VimState => {
   const next = { ...s, data };
-  return { ...next, cursor: clampToTab(quarterOf(next), next.tab, s.cursor) };
+  const q = quarterOf(next);
+  // An edit in an earlier section can shift every row in the active section.
+  const offset = tabRange(q, s.tab).lo - tabRange(quarterOf(s), s.tab).lo;
+  const cursor = clampToTab(q, s.tab, { ...s.cursor, row: s.cursor.row + offset });
+  return { ...next, cursor };
 };
 
 function setQuarter(s: VimState, fn: (q: Quarter) => Quarter): VimState {
