@@ -20,7 +20,7 @@ import {
 } from "./quarter";
 import { HelpOverlay } from "./components/HelpOverlay";
 import { StatusLine } from "./components/StatusLine";
-import { locateIn, TABS, TAB_LABEL, type RowKind } from "./vim/cursor";
+import { locateIn, TABS, TAB_LABEL, type RowKind, type Tab } from "./vim/cursor";
 import { eventToKey } from "./vim/keys";
 import { initVim, quarterOf } from "./vim/reducer";
 import { useVim } from "./vim/useVim";
@@ -38,10 +38,15 @@ import {
   STORAGE_KEY,
   type State,
 } from "./storage";
-import { goalSummary } from "./quarter";
 import { smallButton } from "./components/Section";
 
 const HINT_KEYS = 30;
+
+function revealSection(section: Tab) {
+  const heading = document.getElementById(`section-${section}`);
+  heading?.focus({ preventScroll: true });
+  heading?.scrollIntoView?.({ block: "start" });
+}
 
 function download(name: string, content: string, type: string) {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -188,6 +193,7 @@ export function App({
             quarterToMarkdown(state.key, quarterOf(state), todayRef.current),
           );
         else if (effect.type === "wizard") setWizardManual(true);
+        else if (effect.type === "jump") revealSection(effect.section);
         else if (effect.type === "export-json") downloadJson(state.data);
         else fileInput.current?.click();
       }
@@ -196,8 +202,15 @@ export function App({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [dispatch]);
 
+  const loc = locateIn(quarter, vim.tab, cursor);
+  const hasRow = loc !== null;
+  const previousKey = useRef(key);
   useEffect(() => {
-    const el = document.querySelector<HTMLElement>(`[data-pos="${cursor.row}:${cursor.cell}"]`);
+    const changedQuarter = previousKey.current !== key;
+    previousKey.current = key;
+    const el = hasRow
+      ? document.querySelector<HTMLElement>(`[data-pos="${cursor.row}:${cursor.cell}"]`)
+      : null;
     if (mode === "insert" && isEditable(el)) {
       if (document.activeElement !== el) {
         el.focus();
@@ -205,11 +218,15 @@ export function App({
           el.setSelectionRange(el.value.length, el.value.length);
         }
       }
-    } else if (mode !== "insert" && isEditable(document.activeElement)) {
+    } else if (
+      mode !== "insert" &&
+      isEditable(document.activeElement) &&
+      document.activeElement.hasAttribute("data-pos")
+    ) {
       document.activeElement.blur();
     }
-    el?.scrollIntoView?.({ block: "nearest" });
-  }, [mode, vim.tab, cursor.row, cursor.cell, quarter.goals.length, quarter.habits.length]);
+    if (!changedQuarter) el?.scrollIntoView?.({ block: "nearest" });
+  }, [mode, vim.tab, cursor.row, cursor.cell, hasRow, key]);
 
   const onFocus = (e: FocusEvent) => {
     const el = (e.target as Element).closest("[data-pos]");
@@ -223,7 +240,6 @@ export function App({
     if (isEditable(e.target as Element)) dispatch({ type: "blur" });
   };
 
-  const loc = locateIn(quarter, vim.tab, cursor);
   const at = (kind: RowKind) => (loc?.kind === kind ? { index: loc.index, cell: loc.cell } : null);
   const goalsBase = 1;
   const habitsBase = goalsBase + quarter.goals.length;
@@ -234,14 +250,6 @@ export function App({
       : loc?.kind === "lessons"
         ? { index: 1, cell: 0 }
         : null;
-
-  const badge = (t: (typeof TABS)[number]) => {
-    if (t === "goals") {
-      const { done, total } = goalSummary(quarter);
-      return total ? `${done}/${total}` : "";
-    }
-    return t === "habits" && quarter.habits.length ? String(quarter.habits.length) : "";
-  };
 
   return (
     <main
@@ -313,7 +321,7 @@ export function App({
       )}
       {!bannerDismissed && (
         <p className="-mt-6 flex items-center justify-between gap-3 rounded bg-gray-100 px-3 py-2 font-sans text-sm text-gray-800">
-          Keyboard-first: press ? for keys · o add · i edit · Esc done · 1–4 tabs
+          Keyboard-first: 2 → o add goal · 3 → o add habit · Esc finish · ? for keys
           <button
             onClick={() => {
               saveFlag(BANNER_KEY);
@@ -358,59 +366,45 @@ export function App({
           </button>
         </div>
       )}
-      <nav
-        role="tablist"
-        aria-label="Sections"
-        className="-mt-6 flex gap-1 overflow-x-auto border-b border-gray-200 font-sans"
-      >
+      <nav aria-label="Sections" className="-mt-6 flex flex-wrap gap-1 font-sans">
         {TABS.map((t, i) => (
           <button
             key={t}
-            role="tab"
-            id={`tab-${t}`}
-            aria-selected={vim.tab === t}
-            aria-controls="tabpanel"
-            tabIndex={vim.tab === t ? 0 : -1}
-            onClick={() => dispatch({ type: "tab", tab: t })}
-            className={`flex shrink-0 items-baseline gap-1.5 border-b-2 px-3 py-2 coarse:min-h-11 coarse:items-center text-sm outline-none focus-visible:ring-2 focus-visible:ring-gray-400 ${vim.tab === t ? "border-gray-900 font-semibold text-gray-900" : "border-transparent text-gray-600 hover:text-gray-900"}`}
+            aria-current={vim.tab === t ? "location" : undefined}
+            onClick={() => {
+              flushSync(() => dispatch({ type: "tab", tab: t }));
+              revealSection(t);
+            }}
+            className={`${smallButton} flex items-baseline gap-1.5 ${vim.tab === t ? "bg-gray-100 font-semibold text-gray-900" : ""}`}
           >
             <span className="text-xs text-gray-600">{i + 1}</span>
             {TAB_LABEL[t]}
-            {badge(t) && <span className="text-xs text-gray-600">{badge(t)}</span>}
           </button>
         ))}
       </nav>
-      <div role="tabpanel" id="tabpanel" aria-labelledby={`tab-${vim.tab}`}>
-        {vim.tab === "theme" && (
-          <ThemeSection quarter={quarter} update={update} focused={loc?.kind === "theme"} />
-        )}
-        {vim.tab === "goals" && (
-          <GoalsSection
-            quarter={quarter}
-            update={update}
-            focused={at("goal")}
-            rowBase={goalsBase}
-          />
-        )}
-        {vim.tab === "habits" && (
-          <HabitsSection
-            quarter={quarter}
-            update={update}
-            focused={at("habit")}
-            progress={progress}
-            rowBase={habitsBase}
-          />
-        )}
-        {vim.tab === "review" && (
-          <ReviewSection
-            quarter={quarter}
-            update={update}
-            focused={review}
-            rowBase={reviewBase}
-            week={progress.week}
-          />
-        )}
-      </div>
+      <ThemeSection quarter={quarter} update={update} focused={loc?.kind === "theme"} />
+      <GoalsSection
+        quarter={quarter}
+        update={update}
+        focused={at("goal")}
+        rowBase={goalsBase}
+        onAdd={() => dispatch({ type: "add", kind: "goal", id: crypto.randomUUID() })}
+      />
+      <HabitsSection
+        quarter={quarter}
+        update={update}
+        focused={at("habit")}
+        progress={progress}
+        rowBase={habitsBase}
+        onAdd={() => dispatch({ type: "add", kind: "habit", id: crypto.randomUUID() })}
+      />
+      <ReviewSection
+        quarter={quarter}
+        update={update}
+        focused={review}
+        rowBase={reviewBase}
+        week={progress.week}
+      />
       <StatusLine
         showHint={!hintsSeen}
         vim={vim}

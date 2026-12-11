@@ -15,7 +15,7 @@ export function ReviewSection({
   week: number | null;
 }) {
   return (
-    <Section title="Review">
+    <Section section="review">
       {week !== null && week >= 6 && week <= 8 && (
         <p className="font-sans text-sm text-amber-800">
           Midpoint check: which goals are on track, and which need a change?

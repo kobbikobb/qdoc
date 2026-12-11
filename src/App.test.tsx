@@ -14,36 +14,31 @@ import {
 const today = new Date(2027, 1, 10);
 const saved = () => loadState().quarters["2027-Q1"];
 
-const openTab = (name: string | RegExp) => userEvent.click(screen.getByRole("tab", { name }));
-
 beforeEach(() => localStorage.clear());
 
-test("tabs: goals by default, one panel at a time, mouse switching persists", async () => {
+test("renders all sections together and keeps the last section jump on reload", async () => {
   const { unmount } = render(<App today={today} autoWizard={false} />);
-  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
-    "1Theme",
-    "2Goals",
-    "3Habits",
-    "4Review",
+  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+    "Theme",
+    "Goals",
+    "Habits",
+    "Review",
   ]);
-  expect(screen.getByRole("tab", { name: /Goals/ }).getAttribute("aria-selected")).toBe("true");
-  expect(screen.getByRole("tabpanel")).toBeTruthy();
-  expect(screen.queryByLabelText("Theme")).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "+ Add goal" }));
-  expect(screen.getByRole("tab", { name: /Goals/ }).textContent).toBe("2Goals0/1");
-  await openTab(/Habits/);
-  expect(screen.queryByLabelText("Goal 1 title")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByLabelText("Goal 1 title"));
+  const habits = () => screen.getByRole("button", { name: /Habits/ });
+  await userEvent.click(habits());
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Habits" }));
+  expect(screen.getByLabelText("Goal 1 title")).toBeTruthy();
   unmount();
   render(<App today={today} autoWizard={false} />);
-  expect(screen.getByRole("tab", { name: /Habits/ }).getAttribute("aria-selected")).toBe("true");
+  expect(habits().getAttribute("aria-current")).toBe("location");
 });
 
 test("defaults to the current quarter and edits theme and review", async () => {
   render(<App today={today} autoWizard={false} />);
   expect(screen.getByText("Q1 2027")).toBeTruthy();
-  await openTab(/Theme/);
   await userEvent.type(screen.getByLabelText("Theme"), "Focus");
-  await openTab(/Review/);
   await userEvent.type(screen.getByLabelText("Wins"), "W");
   await userEvent.type(screen.getByLabelText("Lessons"), "L");
   expect(saved()).toMatchObject({ theme: "Focus", wins: "W", lessons: "L" });
@@ -68,8 +63,8 @@ test("adds, edits, completes and deletes a goal", async () => {
 
 test("adds a habit, ticks weeks, changes target and deletes", async () => {
   render(<App today={today} autoWizard={false} />);
-  await openTab(/Habits/);
   await userEvent.click(screen.getByRole("button", { name: "+ Add habit" }));
+  expect(document.activeElement).toBe(screen.getByLabelText("Habit 1 name"));
   await userEvent.type(screen.getByLabelText("Habit 1 name"), "Gym");
   const week = () => screen.getByRole("button", { name: /Habit 1 week 2:/ });
   await userEvent.click(week());
@@ -83,7 +78,6 @@ test("adds a habit, ticks weeks, changes target and deletes", async () => {
 
 test("switches quarters independently and returns to today", async () => {
   render(<App today={today} autoWizard={false} />);
-  await openTab(/Theme/);
   await userEvent.type(screen.getByLabelText("Theme"), "Now");
   await userEvent.click(screen.getByRole("button", { name: "Next quarter" }));
   expect(screen.getByText("Q2 2027")).toBeTruthy();
@@ -201,11 +195,9 @@ test("habits show met-of-elapsed, empty states, and the goals hint", async () =>
     await userEvent.click(screen.getByRole("button", { name: "+ Add goal" }));
   expect(screen.getByText("Fewer goals get finished.")).toBeTruthy();
   expect(screen.getAllByPlaceholderText(/10 paying customers/)).toHaveLength(6);
-  await openTab(/Habits/);
   expect(screen.getByText(/No habits yet — press/)).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "+ Add habit" }));
   expect(screen.getByText("met 0 of 6 weeks")).toBeTruthy();
-  await openTab(/Review/);
   expect(screen.getByText(/Midpoint check/)).toBeTruthy();
   expect(screen.getByPlaceholderText("Which goal moved most, and why?")).toBeTruthy();
 });
@@ -245,7 +237,7 @@ test("the carry prompt button copies and then disappears", async () => {
 
 test("first-run banner is dismissible and stays dismissed", async () => {
   const { unmount } = render(<App today={today} autoWizard={false} />);
-  expect(screen.getByText(/Keyboard-first: press \? for keys/)).toBeTruthy();
+  expect(screen.getByText(/Keyboard-first: 2 → o add goal/)).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Got it" }));
   expect(screen.queryByText(/Keyboard-first/)).toBeNull();
   expect(loadFlag(BANNER_KEY)).toBe(true);

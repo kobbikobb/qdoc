@@ -1,4 +1,5 @@
 import type { ReactNode, TextareaHTMLAttributes } from "react";
+import { TAB_LABEL, type Tab } from "../vim/cursor";
 
 export const inlineInput =
   "w-full rounded bg-transparent placeholder:text-gray-500 px-1 py-0.5 outline-none hover:bg-gray-100 focus:bg-gray-100 focus-visible:ring-2 focus-visible:ring-gray-400";
@@ -12,18 +13,24 @@ export const rowCls = (on: boolean) => (on ? "bg-blue-50/60" : "");
 export type Focus = { index: number; cell: number } | null;
 
 export function Section({
-  title,
+  section,
   children,
   aside,
 }: {
-  title: string;
+  section: Tab;
   children: ReactNode;
   aside?: ReactNode;
 }) {
   return (
     <section className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between border-b border-gray-200 pb-1">
-        <h2 className="text-2xl font-bold tracking-tight">{title}</h2>
+        <h2
+          id={`section-${section}`}
+          tabIndex={-1}
+          className="scroll-mt-4 text-2xl font-bold tracking-tight"
+        >
+          {TAB_LABEL[section]}
+        </h2>
         {aside}
       </div>
       {children}

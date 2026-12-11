@@ -29,6 +29,7 @@ import {
   locateIn,
   rowIndex,
   rowsOf,
+  tabForRow,
   TABS,
   tabRange,
   type Cursor,
@@ -61,7 +62,11 @@ export type VimState = {
 };
 
 export type Effect =
-  { type: "export" } | { type: "export-json" } | { type: "import" } | { type: "wizard" };
+  | { type: "export" }
+  | { type: "export-json" }
+  | { type: "import" }
+  | { type: "wizard" }
+  | { type: "jump"; section: Tab };
 
 export type Action =
   | { type: "key"; key: string; id: string }
@@ -69,6 +74,7 @@ export type Action =
   | { type: "focus"; row: number; cell: number; text: boolean }
   | { type: "blur" }
   | { type: "tab"; tab: Tab }
+  | { type: "add"; kind: "goal" | "habit"; id: string }
   | { type: "goto"; key: QuarterKey }
   | { type: "replace"; data: State }
   | { type: "carry"; id: string };
@@ -103,7 +109,11 @@ export const quarterOf = (s: VimState): Quarter => s.data.quarters[s.key] ?? emp
 
 const withData = (s: VimState, data: State): VimState => {
   const next = { ...s, data };
-  return { ...next, cursor: clampToTab(quarterOf(next), next.tab, s.cursor) };
+  const q = quarterOf(next);
+  // An edit in an earlier section can shift every row in the active section.
+  const offset = tabRange(q, s.tab).lo - tabRange(quarterOf(s), s.tab).lo;
+  const cursor = clampToTab(q, s.tab, { ...s.cursor, row: s.cursor.row + offset });
+  return { ...next, cursor };
 };
 
 function setQuarter(s: VimState, fn: (q: Quarter) => Quarter): VimState {
@@ -193,13 +203,21 @@ export function reduce(s: VimState, action: Action): Result {
       }
       const base = s.mode === "insert" ? leaveInsert(s) : s;
       const moved = withData(
-        { ...base, cursor: { row: action.row, cell: action.cell } },
+        {
+          ...base,
+          tab: tabForRow(quarterOf(base), action.row),
+          cursor: { row: action.row, cell: action.cell },
+        },
         base.data,
       );
       return result(action.text ? enterInsert(moved) : moved);
     }
     case "tab":
       return result(switchTab(s.mode === "insert" ? leaveInsert(s) : s, action.tab));
+    case "add":
+      return result(
+        addRow(s.mode === "insert" ? leaveInsert(s) : s, action.kind, Infinity, action.id),
+      );
     case "blur":
       return result(s.mode === "insert" ? leaveInsert(s) : s);
     case "goto":
@@ -291,8 +309,8 @@ function onNormalKey(s: VimState, key: string, id: string): Result {
 
   if (prefix) return onPrefixed(clean, prefix, key, count ? k : undefined);
 
-  // A bare 1-4 switches tab; once a count is pending, digits extend it.
-  if (!count && /^[1-4]$/.test(key)) return result(switchTab(clean, TABS[Number(key) - 1]));
+  // A bare 1-4 jumps to a section; once a count is pending, digits extend it.
+  if (!count && /^[1-4]$/.test(key)) return jumpTo(clean, TABS[Number(key) - 1]);
   if (/^[0-9]$/.test(key) && (key !== "0" || count)) {
     return result({ ...clean, pending: (count + key).slice(0, 4) });
   }
@@ -419,8 +437,8 @@ function onPrefixed(s: VimState, prefix: string, key: string, n: number | undefi
     if (key === "T") return result(withData({ ...s, key: shiftQuarter(s.key, -k) }, s.data));
   }
   const tab = TABS.indexOf(s.tab);
-  if (prefix === "]" && key === "]") return result(switchTab(s, TABS[Math.min(tab + k, 3)]));
-  if (prefix === "[" && key === "[") return result(switchTab(s, TABS[Math.max(tab - k, 0)]));
+  if (prefix === "]" && key === "]") return jumpTo(s, TABS[Math.min(tab + k, TABS.length - 1)]);
+  if (prefix === "[" && key === "[") return jumpTo(s, TABS[Math.max(tab - k, 0)]);
   if (prefix === "c" && key === "c") return startInsert(s);
   if (prefix === "d" && key === "d") return result(deleteRow(s));
   if (prefix === "y" && key === "y") return yank(s);
@@ -431,6 +449,10 @@ function onPrefixed(s: VimState, prefix: string, key: string, n: number | undefi
 function switchTab(s: VimState, tab: Tab): VimState {
   const { lo } = tabRange(quarterOf(s), tab);
   return { ...s, tab, cursor: { row: lo, cell: 0 } };
+}
+
+function jumpTo(s: VimState, section: Tab): Result {
+  return result(switchTab(s, section), true, [{ type: "jump", section }]);
 }
 
 // Ctrl/Alt+Arrow in INSERT: save the field, move to the next editable one and stay in INSERT.
@@ -583,7 +605,7 @@ function addRelative(s: VimState, below: boolean, id: string): VimState {
   }
   if (s.tab === "goals") return addRow(s, "goal", Infinity, id);
   if (s.tab === "habits") return addRow(s, "habit", Infinity, id);
-  return { ...s, message: "Goals and habits are added on their own tabs" };
+  return { ...s, message: "Jump to Goals (2) or Habits (3), then press o" };
 }
 
 function move<T>(list: T[], from: number, to: number): T[] {
